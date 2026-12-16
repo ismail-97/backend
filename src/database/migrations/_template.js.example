@@ -1,0 +1,36 @@
+// Copy to src/database/migrations/NNN_description.js (next number, e.g. 002_add_shipments.js).
+//
+// Use .js for ordinary tables/columns. Keep any security-critical DDL for the same feature
+// (RLS policies, functions, grants) in this file as raw SQL, so the table and its protection
+// ship together and never drift apart.
+import { DataTypes } from 'sequelize';
+
+export async function up({ queryInterface, sequelize }) {
+  await queryInterface.createTable('shipments', {
+    id: { type: DataTypes.UUID, primaryKey: true, defaultValue: sequelize.literal('gen_random_uuid()') },
+    tenant_id: {
+      type: DataTypes.UUID,
+      allowNull: false,
+      references: { model: 'tenants', key: 'id' },
+      onDelete: 'CASCADE',
+    },
+    reference: { type: DataTypes.TEXT, allowNull: false },
+    created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal('now()') },
+    updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: sequelize.literal('now()') },
+  });
+  await queryInterface.addIndex('shipments', ['tenant_id']);
+
+  // Every tenant-scoped table MUST get RLS + grants in the same migration.
+  await sequelize.query(`
+    ALTER TABLE shipments ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE shipments FORCE  ROW LEVEL SECURITY;
+    CREATE POLICY shipments_isolation ON shipments
+      USING      (tenant_id = app_tenant_id())
+      WITH CHECK (tenant_id = app_tenant_id());
+    GRANT SELECT, INSERT, UPDATE, DELETE ON shipments TO shiply_app;
+  `);
+}
+
+export async function down({ queryInterface }) {
+  await queryInterface.dropTable('shipments'); // policies and grants go with the table
+}
