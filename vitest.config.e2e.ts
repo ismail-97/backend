@@ -7,6 +7,9 @@ export default defineConfig(({ mode }) => ({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    // Every file resets the same test database and sets process.env, so files must not run in parallel.
+    fileParallelism: false,
+    hookTimeout: 60_000, // booting the app and migrating a fresh schema can be slow on a cold machine
     // Load every variable from .env (not just VITE_-prefixed) into the test process.
     env: loadEnv(mode, process.cwd(), ''),
   },

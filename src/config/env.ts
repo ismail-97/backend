@@ -1,21 +1,45 @@
 import { z } from 'zod';
 
-export const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(3000),
+const boolString = (fallback: 'true' | 'false') =>
+  z
+    .enum(['true', 'false'])
+    .default(fallback)
+    .transform((v) => v === 'true');
 
-  DATABASE_URL: z.string().url(),
-  DATABASE_MIGRATION_URL: z.string().url().optional(),
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().positive().default(3000),
+    /** Set to true when running behind a reverse proxy / load balancer so req.ip is the client IP. */
+    TRUST_PROXY: boolString('false'),
 
-  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
-  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
-  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+    DATABASE_URL: z.string().url(),
+    DATABASE_MIGRATION_URL: z.string().url().optional(),
 
-  APP_ROOT_DOMAIN: z.string().min(1).default('localhost'),
-  FRONTEND_URL: z.string().url(),
+    JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+    ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+    BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
+    RATE_LIMIT_ENABLED: boolString('true'),
 
-  LOOPS_API_KEY: z.string().optional(),
-});
+    FRONTEND_URL: z.string().url(),
+
+    LOOPS_API_KEY: z.string().optional(),
+    LOOPS_TEMPLATE_VERIFY_EMAIL: z.string().optional(),
+    LOOPS_TEMPLATE_RESET_PASSWORD: z.string().optional(),
+    LOOPS_TEMPLATE_PASSWORD_CHANGED: z.string().optional(),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== 'production') return;
+    for (const key of [
+      'LOOPS_API_KEY',
+      'LOOPS_TEMPLATE_VERIFY_EMAIL',
+      'LOOPS_TEMPLATE_RESET_PASSWORD',
+      'LOOPS_TEMPLATE_PASSWORD_CHANGED',
+    ] as const) {
+      if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required in production` });
+    }
+  });
 
 export type Env = z.infer<typeof envSchema>;
 
