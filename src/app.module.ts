@@ -2,9 +2,11 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { AuthenticationModule } from '@nestjs/authentication';
+import { AuthorizationModule } from '@nestjs/authorization';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { PermissionsModule } from './common/permissions/permissions.module.js';
 import { validateEnv, type Env } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health/health.controller.js';
@@ -24,6 +26,9 @@ function bodyEmail(req: Record<string, any>): string | null {
     // Providers/stores for sessions & refresh tokens are NOT used: we verify our own JWTs (JwtAuthProvider)
     // and keep refresh tokens in Postgres (TokensService).
     AuthenticationModule.forRoot({}),
+    // Deny by default: a route with no @Can(), @Can.Anyone() or @Public() answers 403. Must come after authentication.
+    AuthorizationModule.forRoot(),
+    PermissionsModule,
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({

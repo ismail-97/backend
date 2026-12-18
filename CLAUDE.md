@@ -38,6 +38,12 @@ src/<feature>/
 - Roles gate access; money and profit fields are stripped for roles that may not see them.
 - Audit-log security-relevant and status changes.
 
+## Shared building blocks
+- Lists: `listQuerySchema([...sortKeys])` for the query string and `paginate()` / `searchWhere()` from `src/common/pagination`. Don't hand-roll paging.
+- Access: authorization is deny-by-default (`@nestjs/authorization`). Every route needs `@Can(AccessPolicy, 'ability')`, `@Can.Anyone()` or `@Public()`. Role tables live in `src/common/permissions/types/ability.types.ts`.
+- Money fields: pass responses through `omitMoney` / `omitMoneyFromList` so roles without `viewMoney` never receive them.
+- A new tenant table must pass `test/rls-coverage.e2e-spec.ts`. A deliberately global table must be added to its allowlist.
+
 ## Code style
 - Comments only for non-obvious "why", one or two lines. No restating code, no banner comments.
 - No `any`; no dead code; no speculative abstractions.

@@ -1,6 +1,7 @@
 import { Body, Controller, HttpCode, Post, Req, Res, Get } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CurrentUser, Public } from '@nestjs/authentication';
+import { Can } from '@nestjs/authorization';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { ApiError } from '../common/api-error.js';
@@ -93,6 +94,7 @@ export class AuthController {
     clearRefreshCookie(res, this.secureCookies);
   }
 
+  @Can.Anyone()
   @Post('logout-all')
   @HttpCode(204)
   async logoutAll(@CurrentUser() user: Principal, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -100,6 +102,7 @@ export class AuthController {
     clearRefreshCookie(res, this.secureCookies);
   }
 
+  @Can.Anyone()
   @Post('switch-tenant')
   @HttpCode(200)
   async switchTenant(
@@ -111,6 +114,7 @@ export class AuthController {
     return this.respond(res, await this.auth.switchTenant(user, dto, clientMeta(req)));
   }
 
+  @Can.Anyone()
   @Get('me')
   me(@CurrentUser() user: Principal) {
     return this.auth.me(user);
