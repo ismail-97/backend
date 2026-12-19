@@ -1,3 +1,6 @@
+import { Shipment } from './shipment.model.js';
+import { ShipmentItem } from './shipment-item.model.js';
+import { ShipmentStatusHistory } from './shipment-status-history.model.js';
 import { Flight } from './flight.model.js';
 import { Ticket } from './ticket.model.js';
 import { TicketLeg } from './ticket-leg.model.js';
@@ -20,7 +23,11 @@ import { Tenant } from './tenant.model.js';
 import { User } from './user.model.js';
 
 export * from './roles.js';
+export * from './shipment-status.js';
 export {
+  Shipment,
+  ShipmentItem,
+  ShipmentStatusHistory,
   Flight,
   Ticket,
   TicketLeg,
@@ -45,6 +52,9 @@ export {
 
 /** Single registry: DatabaseModule registers these, feature modules use forFeature() with a subset. */
 export const MODELS = [
+  Shipment,
+  ShipmentItem,
+  ShipmentStatusHistory,
   Flight,
   Ticket,
   TicketLeg,

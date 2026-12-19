@@ -3,11 +3,14 @@ import { SequelizeModule } from '@nestjs/sequelize';
 import {
   BaggageType,
   Flight,
+  Shipment,
   Ticket,
   TicketLeg,
   TicketLegBaggage,
   Traveler,
 } from '../database/models/index.js';
+import { FlightLimitService } from '../common/travel/flight-limit.service.js';
+import { LegLoadService } from '../common/travel/leg-load.service.js';
 import { TicketsController } from './controllers/tickets.controller.js';
 import { TicketLegsService } from './services/ticket-legs.service.js';
 import { TicketsService } from './services/tickets.service.js';
@@ -21,9 +24,10 @@ import { TicketsService } from './services/tickets.service.js';
       Flight,
       Traveler,
       BaggageType,
+      Shipment,
     ]),
   ],
   controllers: [TicketsController],
-  providers: [TicketsService, TicketLegsService],
+  providers: [TicketsService, TicketLegsService, LegLoadService, FlightLimitService],
 })
 export class TicketsModule {}

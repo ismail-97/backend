@@ -43,7 +43,16 @@ export type ErrorCode =
   | 'INVALID_TICKET_COST'
   /** Our share needs a cost and cannot exceed it. */
   | 'INVALID_PAID_SHARE'
-  | 'MONEY_NOT_ALLOWED';
+  | 'MONEY_NOT_ALLOWED'
+  | 'SHIPMENT_NOT_FOUND'
+  | 'ADDRESS_NOT_FOUND'
+  | 'PHONE_NOT_FOUND'
+  /** Archiving or removing would orphan shipments that ride on it. */
+  | 'FLIGHT_HAS_SHIPMENTS'
+  | 'TICKET_HAS_SHIPMENTS'
+  | 'LEG_HAS_SHIPMENTS'
+  /** One live shipment per customer per flight. */
+  | 'CUSTOMER_ALREADY_ON_FLIGHT';
 
 export class ApiError extends HttpException {
   constructor(

@@ -25,6 +25,8 @@ import { CustomersModule } from './customers/customers.module.js';
 import { FlightsModule } from './flights/flights.module.js';
 import { TicketsModule } from './tickets/tickets.module.js';
 import { TravelersModule } from './travelers/travelers.module.js';
+import { PortalModule } from './portal/portal.module.js';
+import { ShipmentsModule } from './shipments/shipments.module.js';
 import { TeamModule } from './team/team.module.js';
 
 const MINUTE = 60_000;
@@ -80,6 +82,8 @@ function bodyEmail(req: Record<string, any>): string | null {
     TravelersModule,
     FlightsModule,
     TicketsModule,
+    ShipmentsModule,
+    PortalModule,
     SettingsModule,
   ],
   controllers: [HealthController],

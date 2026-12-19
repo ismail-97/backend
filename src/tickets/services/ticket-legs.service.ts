@@ -8,7 +8,10 @@ import {
   Ticket,
   TicketLeg,
   TicketLegBaggage,
+  Shipment,
 } from '../../database/models/index.js';
+import { LegLoadService } from '../../common/travel/leg-load.service.js';
+import { FlightLimitService } from '../../common/travel/flight-limit.service.js';
 import type { LegInput } from '../schemas/tickets.schemas.js';
 
 /** Rules and writes for a ticket's legs and their baggage. Always called inside the ticket's tx. */
@@ -19,7 +22,23 @@ export class TicketLegsService {
     @InjectModel(TicketLegBaggage) private readonly baggage: typeof TicketLegBaggage,
     @InjectModel(Flight) private readonly flights: typeof Flight,
     @InjectModel(BaggageType) private readonly baggageTypes: typeof BaggageType,
+    @InjectModel(Shipment) private readonly shipments: typeof Shipment,
+    private readonly legLoad: LegLoadService,
+    private readonly flightLimit: FlightLimitService,
   ) {}
+
+  /** Whether any live shipment rides one of these legs. */
+  async carriesShipments(legIds: string[], tx: Transaction): Promise<boolean> {
+    const count = await this.shipments.count({
+      where: { ticketLegId: legIds, archivedAt: null },
+      transaction: tx,
+    });
+    return count > 0;
+  }
+
+  loads(legIds: string[], tx: Transaction): Promise<Map<string, number>> {
+    return this.legLoad.byLeg(legIds, tx);
+  }
 
   /** A traveler holds at most one seat per flight, across all their live tickets. */
   async assertNotBooked(
@@ -68,9 +87,18 @@ export class TicketLegsService {
 
     const kept = new Set(matched.map((m) => m.existing?.id).filter(Boolean));
     const removed = current.filter((c) => !kept.has(c.id)).map((c) => c.id);
+    // Archived shipments keep their leg too, so any reference blocks removal.
+    if (
+      removed.length &&
+      (await this.shipments.count({ where: { ticketLegId: removed }, transaction: tx }))
+    )
+      throw new ApiError(HttpStatus.CONFLICT, 'LEG_HAS_SHIPMENTS');
     if (removed.length)
       await this.legs.destroy({ where: { id: removed, tenantId }, transaction: tx });
 
+    const movedTo = matched
+      .filter((m) => m.existing && m.existing.flightId !== m.input.flightId)
+      .map((m) => m.input.flightId);
     for (const { input: leg, existing } of matched) {
       const row = existing
         ? await existing.update({ flightId: leg.flightId }, { transaction: tx })
@@ -85,6 +113,7 @@ export class TicketLegsService {
           { transaction: tx },
         );
     }
+    await this.flightLimit.assertNoDoubles(movedTo, tx);
   }
 
   private async assertPickable(

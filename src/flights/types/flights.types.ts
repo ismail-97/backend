@@ -17,5 +17,7 @@ export interface FlightView {
   piecesTotal: number;
   piecesMine: number;
   capacityKg: number;
+  /** Weight of the live shipments riding this flight. */
+  loadKg: number;
   archivedAt: Date | null;
 }

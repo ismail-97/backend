@@ -51,3 +51,12 @@ Four roles per company: **owner**, **admin**, **editor**, **customer**. Abilitie
 - **Ticket money**: cost in minor units with currency, and our paid share: an amount in the same currency, never more than the cost. Visible and editable by owner and admin only. Conversion to base currency arrives in phase 5.
 - **Cancellation**: archive the flight or ticket; delays are edits. From phase 4, archiving one that carries shipments is blocked.
 - **Customer portal** flight lists arrive with shipments (phase 4).
+
+## Shipments and customer portal (phase 4)
+- **Shipment**: one customer, one ticket leg (required from creation), a per-company `number`, item lines (category, description, quantity, weight of the line in kg), staff notes. It can be moved to another leg or customer.
+- **One per flight**: a customer has at most one non-archived shipment per flight, across all travelers on it (`CUSTOMER_ALREADY_ON_FLIGHT`). This also covers restoring a shipment and moving a ticket leg to another flight.
+- **Delivery**: one of the customer's addresses and phones, **copied** onto the shipment. Later edits to the customer do not change it.
+- **Status** changes go through `PATCH /shipments/:id/status` and are recorded in `shipment_status_history` (append-only). `payment_status` stays `unpaid` until payments exist (phase 5).
+- **Load**: weight of the non-archived shipments on a leg. Shown against capacity; overbooking warns, never blocks.
+- **Guards**: a flight or ticket carrying shipments cannot be archived (`FLIGHT_HAS_SHIPMENTS`, `TICKET_HAS_SHIPMENTS`); a leg referenced by any shipment cannot be removed (`LEG_HAS_SHIPMENTS`). A shipment cannot be created, moved or unarchived onto an archived ticket or flight.
+- **Portal** (`/portal/*`, customer role only): own shipments and their status history, all upcoming flights, and past flights that carried their goods. No traveler, capacity, staff notes or staff names.

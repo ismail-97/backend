@@ -23,3 +23,8 @@ export function capacityOf(rows: readonly Allowance[]): Capacity {
   }
   return { piecesTotal, piecesMine, capacityKg: grams / 1000 };
 }
+
+/** Adds weights with two decimals without floating-point drift. */
+export function sumKg(weights: readonly (string | number)[]): number {
+  return weights.reduce<number>((grams, w) => grams + Math.round(Number(w) * 1000), 0) / 1000;
+}

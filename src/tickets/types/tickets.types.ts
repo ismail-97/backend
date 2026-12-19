@@ -21,6 +21,8 @@ export interface LegView {
     archived: boolean;
   };
   capacityKg: number;
+  /** Weight of the live shipments riding this leg. */
+  loadKg: number;
   baggage: BaggageView[];
 }
 

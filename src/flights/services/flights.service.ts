@@ -10,11 +10,13 @@ import {
   type ArchivableListQuery,
   type CrudConfig,
 } from '../../common/master-data/services/archivable-crud.service.js';
-import { capacityOf } from '../../common/travel/capacity.js';
+import { capacityOf, sumKg } from '../../common/travel/capacity.js';
+import { LegLoadService } from '../../common/travel/leg-load.service.js';
 import { formatLocalTime } from '../../common/travel/local-time.js';
 import {
   Airline,
   Flight,
+  Shipment,
   Ticket,
   TicketLeg,
   TicketLegBaggage,
@@ -57,6 +59,8 @@ export class FlightsService extends ArchivableCrudService<
     @InjectModel(Flight) model: typeof Flight,
     @InjectModel(Airline) private readonly airlines: typeof Airline,
     @InjectModel(TicketLeg) private readonly legs: typeof TicketLeg,
+    @InjectModel(Shipment) private readonly shipments: typeof Shipment,
+    private readonly legLoad: LegLoadService,
   ) {
     super(db, audit, model);
   }
@@ -72,6 +76,21 @@ export class FlightsService extends ArchivableCrudService<
     meta: ClientMeta,
   ): Promise<FlightView> {
     return this.mapCountryError(() => super.update(actor, id, dto, meta));
+  }
+
+  protected async beforeArchive(
+    _actor: Principal,
+    row: Flight,
+    archived: boolean,
+    tx: Transaction,
+  ): Promise<void> {
+    if (!archived) return;
+    const legs = await this.legs.findAll({ where: { flightId: row.id }, transaction: tx });
+    const carried = await this.shipments.count({
+      where: { ticketLegId: legs.map((l) => l.id), archivedAt: null },
+      transaction: tx,
+    });
+    if (carried) throw new ApiError(HttpStatus.CONFLICT, 'FLIGHT_HAS_SHIPMENTS');
   }
 
   protected listFilters(query: ArchivableListQuery): Promise<WhereOptions[]> {
@@ -124,6 +143,10 @@ export class FlightsService extends ArchivableCrudService<
       transaction: tx,
     });
     const live = new Set(liveTickets.map((t) => t.id));
+    const loadOf = await this.legLoad.byLeg(
+      legs.map((l) => l.id),
+      tx,
+    );
     const airlineById = new Map(airlines.map((a) => [a.id, a]));
 
     return rows.map((r) => {
@@ -143,6 +166,7 @@ export class FlightsService extends ArchivableCrudService<
         arrivesAt: formatLocalTime(r.arrivesAt),
         notes: r.notes,
         travelers: own.length,
+        loadKg: sumKg(own.map((l) => loadOf.get(l.id) ?? 0)),
         ...capacityOf(own.flatMap((l) => l.baggage)),
         archivedAt: r.archivedAt,
       };

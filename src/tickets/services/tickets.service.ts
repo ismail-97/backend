@@ -91,21 +91,26 @@ export class TicketsService extends ArchivableCrudService<
     archived: boolean,
     meta: ClientMeta,
   ): Promise<TicketView> {
-    // Bringing a ticket back must not put the traveler on a flight twice.
-    if (!archived) {
-      await this.db.run(this.scope(actor), async (tx) => {
-        const row = await this.mustFind(actor, id, tx);
-        await this.lockTraveler(actor, row.travelerId, tx);
-        const legs = await this.legs.findAll({ where: { ticketId: id }, transaction: tx });
-        await this.legService.assertNotBooked(
-          row.travelerId,
-          legs.map((l) => l.flightId),
-          id,
-          tx,
-        );
-      });
-    }
     return this.strip(actor, await super.setArchived(actor, id, archived, meta));
+  }
+
+  protected async beforeArchive(
+    actor: Principal,
+    row: Ticket,
+    archived: boolean,
+    tx: Transaction,
+  ): Promise<void> {
+    const legs = await this.legs.findAll({ where: { ticketId: row.id }, transaction: tx });
+    if (archived) {
+      const ids = legs.map((l) => l.id);
+      if (await this.legService.carriesShipments(ids, tx))
+        throw new ApiError(HttpStatus.CONFLICT, 'TICKET_HAS_SHIPMENTS');
+      return;
+    }
+    // Bringing a ticket back must not put the traveler on a flight twice.
+    await this.lockTraveler(actor, row.travelerId, tx);
+    const flightIds = legs.map((l) => l.flightId);
+    await this.legService.assertNotBooked(row.travelerId, flightIds, row.id, tx);
   }
 
   protected listInclude(): Includeable[] {
@@ -190,6 +195,10 @@ export class TicketsService extends ArchivableCrudService<
       }),
     ]);
     const nameOf = new Map(travelers.map((t) => [t.id, t.name]));
+    const loadOf = await this.legService.loads(
+      legs.map((l) => l.id),
+      tx,
+    );
 
     return rows.map((r) => ({
       id: r.id,
@@ -215,6 +224,7 @@ export class TicketsService extends ArchivableCrudService<
             archived: l.flight.archivedAt !== null,
           },
           capacityKg: capacityOf(l.baggage).capacityKg,
+          loadKg: loadOf.get(l.id) ?? 0,
           baggage: l.baggage.map((b) => ({
             id: b.id,
             baggageTypeId: b.baggageTypeId,

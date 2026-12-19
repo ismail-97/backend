@@ -69,6 +69,15 @@ export abstract class ArchivableCrudService<
     return Promise.resolve([]);
   }
 
+  /** Runs once, after the new row and its relations are written, same transaction. */
+  protected afterCreate(_actor: Principal, _row: M, _tx: Transaction): Promise<void> {
+    return Promise.resolve();
+  }
+
+  protected searchFilter(q: string | undefined): WhereOptions | undefined {
+    return searchWhere(this.config.searchColumns, q);
+  }
+
   /** Joins needed by search or sort. */
   protected listInclude(): Includeable[] {
     return [];
@@ -84,12 +93,42 @@ export abstract class ArchivableCrudService<
     return Promise.resolve();
   }
 
+  /** Columns the server decides (numbering, copies). Merged over the dto when the row is written. */
+  protected attributes(
+    _actor: Principal,
+    _row: M | null,
+    _dto: C | U,
+    _tx: Transaction,
+  ): Promise<Record<string, unknown>> {
+    return Promise.resolve({});
+  }
+
+  /** Rules for archiving or unarchiving. The row is locked, so dependants cannot appear meanwhile. */
+  protected beforeArchive(
+    _actor: Principal,
+    _row: M,
+    _archived: boolean,
+    _tx: Transaction,
+  ): Promise<void> {
+    return Promise.resolve();
+  }
+
+  /** Rules that depend on the written state, same transaction. */
+  protected afterArchive(
+    _actor: Principal,
+    _row: M,
+    _archived: boolean,
+    _tx: Transaction,
+  ): Promise<void> {
+    return Promise.resolve();
+  }
+
   list(actor: Principal, query: ArchivableListQuery): Promise<Paginated<V>> {
     return this.db.run(this.scope(actor), async (tx) => {
       const filters: WhereOptions[] = [{ tenantId: actor.tenantId }];
       if (query.archived === 'active') filters.push({ archivedAt: null });
       if (query.archived === 'archived') filters.push({ archivedAt: { [Op.ne]: null } });
-      const search = searchWhere(this.config.searchColumns, query.q);
+      const search = this.searchFilter(query.q);
       if (search) filters.push(search);
       filters.push(...(await this.listFilters(query, tx)));
 
@@ -115,10 +154,13 @@ export abstract class ArchivableCrudService<
     const { view, id } = await this.writing(async () =>
       this.db.run(this.scope(actor), async (tx) => {
         await this.beforeSave(actor, null, dto, tx);
-        const row = await this.model.create({ ...dto, tenantId: actor.tenantId } as never, {
-          transaction: tx,
-        });
+        const extra = await this.attributes(actor, null, dto, tx);
+        const row = await this.model.create(
+          { ...dto, ...extra, tenantId: actor.tenantId } as never,
+          { transaction: tx },
+        );
         await this.saveRelations(row, dto, tx);
+        await this.afterCreate(actor, row, tx);
         return { id: row.id, view: (await this.toViews([row], tx))[0] };
       }),
     );
@@ -131,7 +173,8 @@ export abstract class ArchivableCrudService<
       this.db.run(this.scope(actor), async (tx) => {
         const row = await this.mustFind(actor, id, tx);
         await this.beforeSave(actor, row, dto, tx);
-        await row.update(dto as never, { transaction: tx });
+        const extra = await this.attributes(actor, row, dto, tx);
+        await row.update({ ...dto, ...extra } as never, { transaction: tx });
         await this.saveRelations(row, dto, tx);
         return (await this.toViews([row], tx))[0];
       }),
@@ -143,10 +186,12 @@ export abstract class ArchivableCrudService<
   async setArchived(actor: Principal, id: string, archived: boolean, meta: ClientMeta): Promise<V> {
     const view = await this.writing(async () =>
       this.db.run(this.scope(actor), async (tx) => {
-        const row = await this.mustFind(actor, id, tx);
+        const row = await this.mustFind(actor, id, tx, true);
+        await this.beforeArchive(actor, row, archived, tx);
         await row.update({ archivedAt: archived ? new Date() : null } as never, {
           transaction: tx,
         });
+        await this.afterArchive(actor, row, archived, tx);
         return (await this.toViews([row], tx))[0];
       }),
     );
@@ -158,10 +203,16 @@ export abstract class ArchivableCrudService<
     return { tenantId: actor.tenantId, userId: actor.userId };
   }
 
-  protected async mustFind(actor: Principal, id: string, tx: Transaction): Promise<M> {
+  protected async mustFind(
+    actor: Principal,
+    id: string,
+    tx: Transaction,
+    lock = false,
+  ): Promise<M> {
     const row = await this.model.findOne({
       where: { id, tenantId: actor.tenantId } as unknown as WhereOptions<M>,
       transaction: tx,
+      ...(lock && { lock: tx.LOCK.UPDATE }),
     });
     if (!row) throw new ApiError(HttpStatus.NOT_FOUND, this.config.notFound);
     return row;
