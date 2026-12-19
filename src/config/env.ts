@@ -22,6 +22,8 @@ export const envSchema = z
     BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
     RATE_LIMIT_ENABLED: boolString('true'),
 
+    REDIS_URL: z.string().url(),
+
     FRONTEND_URL: z.string().url(),
 
     LOOPS_API_KEY: z.string().optional(),

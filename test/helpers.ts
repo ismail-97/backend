@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { INestApplication } from '@nestjs/common';
+import { Redis } from 'ioredis';
 import { Sequelize } from 'sequelize-typescript';
 
 /** Same server and credentials as .env, but pointed at the throwaway test database. */
@@ -14,6 +15,21 @@ export function testUrl(envKey: 'DATABASE_URL' | 'DATABASE_MIGRATION_URL'): stri
   return url.toString();
 }
 
+/** Same Redis server as .env, but logical database 1, so tests never touch dev cache entries. */
+export function testRedisUrl(): string {
+  const base = process.env.REDIS_URL;
+  if (!base) throw new Error('REDIS_URL must be set in .env');
+  const url = new URL(base);
+  url.pathname = '/1';
+  return url.toString();
+}
+
+async function flushTestRedis(): Promise<void> {
+  const redis = new Redis(testRedisUrl());
+  await redis.flushdb();
+  redis.disconnect();
+}
+
 /** Drops everything and applies the real migration files. Returns an owner connection (bypasses RLS). */
 export async function resetDatabase(): Promise<Sequelize> {
   const owner = new Sequelize(testUrl('DATABASE_MIGRATION_URL'), {
@@ -21,6 +37,7 @@ export async function resetDatabase(): Promise<Sequelize> {
     logging: false,
   });
   await owner.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await flushTestRedis();
   const dir = path.resolve(import.meta.dirname, '../src/database/migrations');
   for (const file of (await readdir(dir)).filter((f) => /\.(sql|js)$/.test(f)).sort()) {
     const full = path.join(dir, file);
@@ -38,6 +55,7 @@ export function useTestEnv(overrides: Record<string, string> = {}): void {
   Object.assign(process.env, {
     NODE_ENV: 'test',
     DATABASE_URL: testUrl('DATABASE_URL'),
+    REDIS_URL: testRedisUrl(),
     BCRYPT_COST: '4', // fast hashing in tests
     RATE_LIMIT_ENABLED: 'false',
     LOOPS_API_KEY: '',

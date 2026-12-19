@@ -37,7 +37,7 @@ jobs:
       - run: pnpm build
       - run: pnpm test
 
-      - name: Start Postgres
+      - name: Start Postgres and Redis
         run: pnpm db:up
       - run: pnpm test:e2e
 

@@ -6,6 +6,7 @@ import { AuthorizationModule } from '@nestjs/authorization';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { RedisModule } from './redis/redis.module.js';
 import { PermissionsModule } from './common/permissions/permissions.module.js';
 import { validateEnv, type Env } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -57,6 +58,7 @@ function bodyEmail(req: Record<string, any>): string | null {
       }),
     }),
     DatabaseModule,
+    RedisModule,
     AuditModule,
     MailModule,
     AuthModule,
