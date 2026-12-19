@@ -41,5 +41,5 @@ jobs:
       - run: pnpm test:e2e
 
       - name: Postgres logs on failure
-        if: failure()
+        if: failure() && hashFiles('.env') != ''
         run: docker compose logs postgres
