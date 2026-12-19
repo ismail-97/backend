@@ -2,6 +2,7 @@ import { HttpStatus } from '@nestjs/common';
 import {
   Op,
   UniqueConstraintError,
+  type Includeable,
   type Model,
   type ModelStatic,
   type Order,
@@ -31,6 +32,8 @@ export interface CrudConfig {
   searchColumns: readonly string[];
   sortMap: SortMap;
   fallbackOrder?: Order;
+  /** Code for a unique-index clash. Defaults to NAME_TAKEN. */
+  conflict?: ErrorCode;
 }
 
 export type ArchivableListQuery = ListQuery & { archived: ArchivedFilter };
@@ -61,6 +64,26 @@ export abstract class ArchivableCrudService<
     return Promise.resolve();
   }
 
+  /** Extra list conditions for feature-specific query parameters. */
+  protected listFilters(_query: ArchivableListQuery, _tx: Transaction): Promise<WhereOptions[]> {
+    return Promise.resolve([]);
+  }
+
+  /** Joins needed by search or sort. */
+  protected listInclude(): Includeable[] {
+    return [];
+  }
+
+  /** Rules that need the database or the current row. Runs inside the write transaction. */
+  protected beforeSave(
+    _actor: Principal,
+    _row: M | null,
+    _dto: C | U,
+    _tx: Transaction,
+  ): Promise<void> {
+    return Promise.resolve();
+  }
+
   list(actor: Principal, query: ArchivableListQuery): Promise<Paginated<V>> {
     return this.db.run(this.scope(actor), async (tx) => {
       const filters: WhereOptions[] = [{ tenantId: actor.tenantId }];
@@ -68,9 +91,11 @@ export abstract class ArchivableCrudService<
       if (query.archived === 'archived') filters.push({ archivedAt: { [Op.ne]: null } });
       const search = searchWhere(this.config.searchColumns, query.q);
       if (search) filters.push(search);
+      filters.push(...(await this.listFilters(query, tx)));
 
       const page = await paginate(this.model, query, {
         where: { [Op.and]: filters },
+        include: this.listInclude(),
         sortMap: this.config.sortMap,
         fallbackOrder: this.config.fallbackOrder ?? [['name', 'ASC']],
         transaction: tx,
@@ -89,6 +114,7 @@ export abstract class ArchivableCrudService<
   async create(actor: Principal, dto: C, meta: ClientMeta): Promise<V> {
     const { view, id } = await this.writing(async () =>
       this.db.run(this.scope(actor), async (tx) => {
+        await this.beforeSave(actor, null, dto, tx);
         const row = await this.model.create({ ...dto, tenantId: actor.tenantId } as never, {
           transaction: tx,
         });
@@ -104,6 +130,7 @@ export abstract class ArchivableCrudService<
     const view = await this.writing(async () =>
       this.db.run(this.scope(actor), async (tx) => {
         const row = await this.mustFind(actor, id, tx);
+        await this.beforeSave(actor, row, dto, tx);
         await row.update(dto as never, { transaction: tx });
         await this.saveRelations(row, dto, tx);
         return (await this.toViews([row], tx))[0];
@@ -140,13 +167,13 @@ export abstract class ArchivableCrudService<
     return row;
   }
 
-  /** A clash with another active row's name becomes a clean 409 instead of a 500. */
+  /** A clash with another active row becomes a clean 409 instead of a 500. */
   private async writing<T>(run: () => Promise<T>): Promise<T> {
     try {
       return await run();
     } catch (err) {
       if (err instanceof UniqueConstraintError)
-        throw new ApiError(HttpStatus.CONFLICT, 'NAME_TAKEN');
+        throw new ApiError(HttpStatus.CONFLICT, this.config.conflict ?? 'NAME_TAKEN');
       throw err;
     }
   }

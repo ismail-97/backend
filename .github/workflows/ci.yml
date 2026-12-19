@@ -35,6 +35,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm build
+      # Vitest does not catch ESM import cycles that crash plain Node: load the built app once.
+      - run: pnpm check:boot
       - run: pnpm test
 
       - name: Start Postgres and Redis

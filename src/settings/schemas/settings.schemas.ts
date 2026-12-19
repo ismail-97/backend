@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CURRENCIES } from '../constants/currencies.js';
+import { CURRENCIES } from '../../common/currencies.js';
 
 export const updateSettingsSchema = z
   .object({

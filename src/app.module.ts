@@ -22,6 +22,8 @@ import { BaggageTypesModule } from './baggage-types/baggage-types.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { CountriesModule } from './countries/countries.module.js';
 import { CustomersModule } from './customers/customers.module.js';
+import { FlightsModule } from './flights/flights.module.js';
+import { TicketsModule } from './tickets/tickets.module.js';
 import { TravelersModule } from './travelers/travelers.module.js';
 import { TeamModule } from './team/team.module.js';
 
@@ -76,6 +78,8 @@ function bodyEmail(req: Record<string, any>): string | null {
     CountriesModule,
     CustomersModule,
     TravelersModule,
+    FlightsModule,
+    TicketsModule,
     SettingsModule,
   ],
   controllers: [HealthController],

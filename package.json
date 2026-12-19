@@ -25,7 +25,8 @@
     "migrate:down": "node --env-file=.env scripts/migrate.mjs down",
     "typecheck": "tsc --noEmit",
     "prepare": "husky",
-    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\""
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
+    "check:boot": "node --input-type=module -e \"await import('./dist/app.module.js')\""
   },
   "dependencies": {
     "@nestjs/authentication": "^1.0.0",

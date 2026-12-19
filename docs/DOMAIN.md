@@ -42,3 +42,12 @@ Four roles per company: **owner**, **admin**, **editor**, **customer**. Abilitie
 
 ## Build order
 1. Invitations, tenant settings. 2. Master data. 3. Flights, tickets, legs, capacity. 4. Shipments. 5. Exchange rates, pricing, invoices, payments. 6. Attachments, messages, realtime. 7. Costs and profit reports. Frontend follows each backend slice.
+
+## Flights and tickets (phase 3)
+- **Flight**: shared record (airline, number, origin and destination as country + city + optional IATA airport code, departure, arrival). Ticket legs point to it. No airports table. Unique among active flights: airline + number + departure.
+- **Times** are the airport's wall-clock time as printed on the ticket (`YYYY-MM-DDTHH:mm`, no time zone). "Upcoming" and "past" are therefore only accurate to a few hours.
+- **Ticket**: one traveler, one leg (one-way) or two (round trip), optional booking reference. A traveler has at most one seat per flight. Legs keep their id when edited, because shipments ride on a leg.
+- **Baggage per leg and type**: total pieces, our pieces, max and empty weight. Capacity = sum(our pieces x (max - empty)). Flight totals ignore archived tickets.
+- **Ticket money**: cost in minor units with currency, and our paid share: an amount in the same currency, never more than the cost. Visible and editable by owner and admin only. Conversion to base currency arrives in phase 5.
+- **Cancellation**: archive the flight or ticket; delays are edits. From phase 4, archiving one that carries shipments is blocked.
+- **Customer portal** flight lists arrive with shipments (phase 4).

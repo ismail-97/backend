@@ -31,7 +31,19 @@ export type ErrorCode =
   | 'NAME_TAKEN'
   | 'INVALID_DEFAULT'
   | 'UNKNOWN_COUNTRY'
-  | 'PORTAL_ALREADY_INVITED';
+  | 'PORTAL_ALREADY_INVITED'
+  | 'FLIGHT_NOT_FOUND'
+  /** Same airline, number and departure time as an active flight. */
+  | 'FLIGHT_EXISTS'
+  | 'INVALID_FLIGHT_TIMES'
+  | 'TICKET_NOT_FOUND'
+  /** The traveler already has a seat on this flight. */
+  | 'FLIGHT_ALREADY_BOOKED'
+  | 'LEG_NOT_FOUND'
+  | 'INVALID_TICKET_COST'
+  /** Our share needs a cost and cannot exceed it. */
+  | 'INVALID_PAID_SHARE'
+  | 'MONEY_NOT_ALLOWED';
 
 export class ApiError extends HttpException {
   constructor(
