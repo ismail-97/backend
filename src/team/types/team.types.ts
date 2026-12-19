@@ -1,4 +1,4 @@
-import type { InvitableRole, MembershipRole } from '../../database/models/roles.js';
+import type { InvitationRole, MembershipRole } from '../../database/models/roles.js';
 
 export interface MemberView {
   id: string;
@@ -15,7 +15,7 @@ export type InvitationStatus = 'pending' | 'expired' | 'accepted' | 'revoked';
 export interface InvitationView {
   id: string;
   email: string;
-  role: InvitableRole;
+  role: InvitationRole;
   status: InvitationStatus;
   invitedBy: string;
   createdAt: Date;

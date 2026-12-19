@@ -18,7 +18,7 @@ import type { ClientMeta } from '../../common/client-meta.js';
 import { randomToken, sha256 } from '../../common/crypto.util.js';
 import { paginate, searchWhere, type Paginated } from '../../common/pagination/index.js';
 import type { Env } from '../../config/env.js';
-import { Invitation, Membership, User } from '../../database/models/index.js';
+import { Customer, Invitation, Membership, User } from '../../database/models/index.js';
 import { TenantDb } from '../../database/tenant-db.service.js';
 import { MailService } from '../../mail/mail.service.js';
 import type {
@@ -27,6 +27,7 @@ import type {
   ListInvitationsQuery,
   RegisterInvitationDto,
 } from '../schemas/team.schemas.js';
+import type { InvitationRole } from '../../database/models/roles.js';
 import type { InvitationStatus, InvitationView } from '../types/team.types.js';
 import { canGrant } from '../utils/hierarchy.js';
 
@@ -39,6 +40,7 @@ interface TokenRow {
   tenant_name: string;
   email: string;
   role: Invitation['role'];
+  customer_id: string | null;
   inviter_name: string;
   expires_at: Date;
   accepted_at: Date | null;
@@ -82,6 +84,7 @@ export class InvitationsService {
     @InjectModel(Invitation) private readonly invitations: typeof Invitation,
     @InjectModel(Membership) private readonly memberships: typeof Membership,
     @InjectModel(User) private readonly users: typeof User,
+    @InjectModel(Customer) private readonly customers: typeof Customer,
   ) {
     this.frontendUrl = config.get('FRONTEND_URL', { infer: true }).replace(/\/$/, '');
   }
@@ -111,20 +114,54 @@ export class InvitationsService {
     });
   }
 
-  async create(
+  create(actor: Principal, dto: CreateInvitationDto, meta: ClientMeta): Promise<InvitationView> {
+    return this.issue(actor, { email: dto.email, role: dto.role, customerId: null }, meta);
+  }
+
+  /** Portal access for one customer: the invitation carries the customer record the new login is tied to. */
+  createForCustomer(
     actor: Principal,
-    dto: CreateInvitationDto,
+    customerId: string,
+    email: string,
     meta: ClientMeta,
   ): Promise<InvitationView> {
-    if (!canGrant(actor.role, dto.role))
+    return this.issue(actor, { email, role: 'customer', customerId }, meta);
+  }
+
+  private async issue(
+    actor: Principal,
+    input: { email: string; role: InvitationRole; customerId: string | null },
+    meta: ClientMeta,
+  ): Promise<InvitationView> {
+    if (!canGrant(actor.role, input.role))
       throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_GRANT_ROLE');
 
     const { invitation, raw } = await this.db.run(
       { tenantId: actor.tenantId, userId: actor.userId },
       async (tx) => {
+        if (input.customerId) {
+          const customer = await this.customers.findOne({
+            where: { id: input.customerId, tenantId: actor.tenantId, archivedAt: null },
+            transaction: tx,
+          });
+          if (!customer) throw new ApiError(HttpStatus.NOT_FOUND, 'CUSTOMER_NOT_FOUND');
+          const linked = await this.memberships.findOne({
+            where: { customerId: input.customerId },
+            transaction: tx,
+          });
+          if (linked) throw new ApiError(HttpStatus.CONFLICT, 'PORTAL_ALREADY_INVITED');
+          // One open invitation per customer: a new link replaces the old one.
+          await this.invitations.update(
+            { revokedAt: new Date() },
+            {
+              where: { customerId: input.customerId, acceptedAt: null, revokedAt: null },
+              transaction: tx,
+            },
+          );
+        }
         const existing = await this.memberships.findOne({
           where: { tenantId: actor.tenantId },
-          include: [{ model: User, as: 'user', where: { email: dto.email }, required: true }],
+          include: [{ model: User, as: 'user', where: { email: input.email }, required: true }],
           transaction: tx,
         });
         if (existing) throw new ApiError(HttpStatus.CONFLICT, 'ALREADY_MEMBER');
@@ -135,7 +172,7 @@ export class InvitationsService {
           {
             where: {
               tenantId: actor.tenantId,
-              email: dto.email,
+              email: input.email,
               acceptedAt: null,
               revokedAt: null,
             },
@@ -146,8 +183,9 @@ export class InvitationsService {
         const invitation = await this.invitations.create(
           {
             tenantId: actor.tenantId,
-            email: dto.email,
-            role: dto.role,
+            email: input.email,
+            role: input.role,
+            customerId: input.customerId,
             tokenHash: sha256(raw),
             invitedBy: actor.userId,
             expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
@@ -164,10 +202,10 @@ export class InvitationsService {
       actorUserId: actor.userId,
       targetType: 'invitation',
       targetId: invitation.id,
-      metadata: { email: dto.email, role: dto.role },
+      metadata: { email: input.email, role: input.role, customerId: input.customerId },
       meta,
     });
-    this.sendInvite(actor, dto.email, dto.role, raw);
+    this.sendInvite(actor, input.email, input.role, raw);
     return toView(invitation, actor.fullName);
   }
 
@@ -302,7 +340,7 @@ export class InvitationsService {
     );
     if (claimed !== 1) throw new ApiError(HttpStatus.BAD_REQUEST, 'INVALID_INVITATION');
     await this.memberships.create(
-      { userId, tenantId: row.tenant_id, role: row.role },
+      { userId, tenantId: row.tenant_id, role: row.role, customerId: row.customer_id },
       { transaction: tx },
     );
   }

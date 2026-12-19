@@ -1,4 +1,4 @@
-import type { InvitableRole, MembershipRole } from '../../database/models/roles.js';
+import type { InvitationRole, MembershipRole } from '../../database/models/roles.js';
 
 /** Owners are never modified through the API (no ownership transfer yet), so a company always has one. */
 export function canManageMember(actor: MembershipRole, target: MembershipRole): boolean {
@@ -8,7 +8,7 @@ export function canManageMember(actor: MembershipRole, target: MembershipRole): 
 }
 
 /** Only an owner may create admins; an admin may grant editor. */
-export function canGrant(actor: MembershipRole, role: InvitableRole): boolean {
+export function canGrant(actor: MembershipRole, role: InvitationRole): boolean {
   if (actor === 'owner') return true;
   return actor === 'admin' && role !== 'admin';
 }

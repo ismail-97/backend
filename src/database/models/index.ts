@@ -1,3 +1,12 @@
+import { Airline } from './airline.model.js';
+import { BaggageType } from './baggage-type.model.js';
+import { Category } from './category.model.js';
+import { Country } from './country.model.js';
+import { Customer } from './customer.model.js';
+import { CustomerAddress } from './customer-address.model.js';
+import { CustomerPhone } from './customer-phone.model.js';
+import { Traveler } from './traveler.model.js';
+import { TravelerPhone } from './traveler-phone.model.js';
 import { AuditLog } from './audit-log.model.js';
 import { AuthToken } from './auth-token.model.js';
 import { Invitation } from './invitation.model.js';
@@ -7,7 +16,41 @@ import { Tenant } from './tenant.model.js';
 import { User } from './user.model.js';
 
 export * from './roles.js';
-export { AuditLog, AuthToken, Invitation, Membership, RefreshToken, Tenant, User };
+export {
+  Airline,
+  BaggageType,
+  Category,
+  Country,
+  Customer,
+  CustomerAddress,
+  CustomerPhone,
+  Traveler,
+  TravelerPhone,
+  AuditLog,
+  AuthToken,
+  Invitation,
+  Membership,
+  RefreshToken,
+  Tenant,
+  User,
+};
 
 /** Single registry: DatabaseModule registers these, feature modules use forFeature() with a subset. */
-export const MODELS = [User, Tenant, Membership, Invitation, RefreshToken, AuthToken, AuditLog];
+export const MODELS = [
+  Airline,
+  BaggageType,
+  Category,
+  Country,
+  Customer,
+  CustomerAddress,
+  CustomerPhone,
+  Traveler,
+  TravelerPhone,
+  User,
+  Tenant,
+  Membership,
+  Invitation,
+  RefreshToken,
+  AuthToken,
+  AuditLog,
+];

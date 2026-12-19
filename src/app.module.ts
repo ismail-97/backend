@@ -12,6 +12,12 @@ import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MailModule } from './mail/mail.module.js';
 import { SettingsModule } from './settings/settings.module.js';
+import { AirlinesModule } from './airlines/airlines.module.js';
+import { BaggageTypesModule } from './baggage-types/baggage-types.module.js';
+import { CategoriesModule } from './categories/categories.module.js';
+import { CountriesModule } from './countries/countries.module.js';
+import { CustomersModule } from './customers/customers.module.js';
+import { TravelersModule } from './travelers/travelers.module.js';
 import { TeamModule } from './team/team.module.js';
 
 const MINUTE = 60_000;
@@ -55,6 +61,12 @@ function bodyEmail(req: Record<string, any>): string | null {
     MailModule,
     AuthModule,
     TeamModule,
+    AirlinesModule,
+    BaggageTypesModule,
+    CategoriesModule,
+    CountriesModule,
+    CustomersModule,
+    TravelersModule,
     SettingsModule,
   ],
   controllers: [HealthController],

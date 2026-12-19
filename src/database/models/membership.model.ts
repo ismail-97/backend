@@ -29,6 +29,9 @@ export class Membership extends Model {
   @Column(DataType.TEXT)
   role: MembershipRole;
 
+  @Column({ field: 'customer_id', type: DataType.UUID })
+  customerId: string | null;
+
   @Column(DataType.TEXT)
   status: 'active' | 'suspended';
 

@@ -21,7 +21,17 @@ export type ErrorCode =
   | 'EMAIL_MISMATCH'
   | 'CANNOT_MODIFY_SELF'
   | 'CANNOT_MODIFY_MEMBER'
-  | 'CANNOT_GRANT_ROLE';
+  | 'CANNOT_GRANT_ROLE'
+  | 'CATEGORY_NOT_FOUND'
+  | 'AIRLINE_NOT_FOUND'
+  | 'BAGGAGE_TYPE_NOT_FOUND'
+  | 'CUSTOMER_NOT_FOUND'
+  | 'TRAVELER_NOT_FOUND'
+  /** Another active record already has this name. */
+  | 'NAME_TAKEN'
+  | 'INVALID_DEFAULT'
+  | 'UNKNOWN_COUNTRY'
+  | 'PORTAL_ALREADY_INVITED';
 
 export class ApiError extends HttpException {
   constructor(

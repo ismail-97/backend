@@ -34,7 +34,9 @@ Four roles per company: **owner**, **admin**, **editor**, **customer**. Abilitie
 - **Categories and airlines**: per tenant, name unique among active rows. Airlines may carry an IATA code.
 - **Customers**: name, optional notes and optional price list (set in phase 5). Many phones and many addresses, exactly one default of each once any exist. Phone: number, label, optional WhatsApp flag. Address: label, country, city, line, notes.
 - **Travelers**: name, passport or ID note (optional), notes. Many phones, exactly one default once any exist. Travelers are not app users and have no login.
-- **Defaults**: a partial unique index allows one `is_default` row per parent. The first phone or address becomes the default; setting another default clears the old one in the same transaction; archiving or removing the default promotes the oldest remaining one.
+- **Defaults**: a partial unique index allows one `is_default` row per parent. Phones and addresses are edited as part of the customer or traveler: sending the list replaces it, leaving it out keeps it. The first row becomes the default when none is marked; more than one marked is rejected (`INVALID_DEFAULT`).
+- **Customer portal**: an owner or admin invites from the customer record (`POST /customers/:id/portal-invite`). The invitation and the resulting membership carry `customer_id`; one login and one open invitation per customer. Customer records show `portal`: none, invited or active.
+- **Baggage types** are seeded by a database trigger on new tenants (and a one-time insert for existing ones).
 - **Access**: see Roles (editors read, owner and admin write). Lists are paginated, searchable and sorted by a whitelist, with indexes on `(tenant_id, name)` and `(tenant_id, archived_at)`. Every change is audit-logged.
 - **Frontend**: a page per entity on `DataTable` with create and edit dialogs and an archived filter. Customer and traveler forms edit their phones and addresses inline with a default marker. en, ar and tr.
 

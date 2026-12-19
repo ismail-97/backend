@@ -52,6 +52,7 @@ export class JwtAuthProvider extends AuthenticationProvider<Principal> {
         tenantId: membership.tenantId,
         tenantName: membership.tenant.name,
         role: membership.role,
+        customerId: membership.customerId,
         sessionId: claims.sid,
       },
     };

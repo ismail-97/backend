@@ -9,6 +9,8 @@ export interface Principal {
   tenantId: string;
   tenantName: string;
   role: MembershipRole;
+  /** Set for the customer role only: the customer record whose data this login may see. */
+  customerId: string | null;
   /** Refresh-token family of this session; used to end it on logout. */
   sessionId: string;
 }

@@ -35,15 +35,16 @@ export function buildOrder(
   query: Pick<ListQuery, 'sort' | 'order'>,
   sortMap: SortMap,
   fallback: Order = [['createdAt', 'DESC']],
+  tiebreak = 'id',
 ): Order {
   const column = query.sort ? sortMap[query.sort] : undefined;
   const direction = query.order.toUpperCase() as 'ASC' | 'DESC';
   return column
     ? [
         [column, direction],
-        ['id', 'ASC'],
+        [tiebreak, 'ASC'],
       ]
-    : [...(fallback as any[]), ['id', 'ASC']];
+    : [...(fallback as any[]), [tiebreak, 'ASC']];
 }
 
 /** Runs a bounded, counted query and shapes the result. Never returns more than `query.limit` rows. */
@@ -53,12 +54,14 @@ export async function paginate<M extends Model>(
   options: Omit<FindAndCountOptions<M>, 'limit' | 'offset'> & {
     sortMap?: SortMap;
     fallbackOrder?: Order;
+    /** Unique column used as the last sort key. Defaults to `id`; tables keyed otherwise pass their key. */
+    tiebreak?: string;
   },
 ): Promise<Paginated<M>> {
-  const { sortMap = {}, fallbackOrder, ...find } = options;
+  const { sortMap = {}, fallbackOrder, tiebreak, ...find } = options;
   const { rows, count } = await model.findAndCountAll({
     ...find,
-    order: buildOrder(query, sortMap, fallbackOrder),
+    order: buildOrder(query, sortMap, fallbackOrder, tiebreak),
     limit: query.limit,
     offset: (query.page - 1) * query.limit,
     distinct: true,
