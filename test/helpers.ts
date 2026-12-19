@@ -16,13 +16,19 @@ export function testUrl(envKey: 'DATABASE_URL' | 'DATABASE_MIGRATION_URL'): stri
 
 /** Drops everything and applies the real migration files. Returns an owner connection (bypasses RLS). */
 export async function resetDatabase(): Promise<Sequelize> {
-  const owner = new Sequelize(testUrl('DATABASE_MIGRATION_URL'), { dialect: 'postgres', logging: false });
+  const owner = new Sequelize(testUrl('DATABASE_MIGRATION_URL'), {
+    dialect: 'postgres',
+    logging: false,
+  });
   await owner.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   const dir = path.resolve(import.meta.dirname, '../src/database/migrations');
   for (const file of (await readdir(dir)).filter((f) => /\.(sql|js)$/.test(f)).sort()) {
     const full = path.join(dir, file);
     if (file.endsWith('.sql')) await owner.query(await readFile(full, 'utf8'));
-    else await (await import(pathToFileURL(full).href)).up({ queryInterface: owner.getQueryInterface(), sequelize: owner });
+    else
+      await (
+        await import(pathToFileURL(full).href)
+      ).up({ queryInterface: owner.getQueryInterface(), sequelize: owner });
   }
   return owner;
 }
@@ -79,7 +85,10 @@ export function refreshCookie(res: { headers: Record<string, unknown> }): string
   return list.find((c) => c.startsWith('rt='))?.split(';')[0];
 }
 
-export async function closeAll(app: INestApplication | undefined, ...dbs: (Sequelize | undefined)[]) {
+export async function closeAll(
+  app: INestApplication | undefined,
+  ...dbs: (Sequelize | undefined)[]
+) {
   await app?.close();
   for (const db of dbs) await db?.close();
 }

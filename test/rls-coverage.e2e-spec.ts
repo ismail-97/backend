@@ -7,7 +7,14 @@ import { closeAll, resetDatabase } from './helpers.js';
  * `refresh_tokens` has a tenant_id, but only as the session's active company, not as an isolation boundary.
  * Adding a table here is a deliberate decision: a new table that is neither tenant-scoped nor listed fails below.
  */
-const GLOBAL_TABLES = new Set(['users', 'tenants', 'refresh_tokens', 'auth_tokens', 'schema_migrations', 'countries']);
+const GLOBAL_TABLES = new Set([
+  'users',
+  'tenants',
+  'refresh_tokens',
+  'auth_tokens',
+  'schema_migrations',
+  'countries',
+]);
 
 interface TableInfo {
   table: string;
@@ -54,12 +61,16 @@ describe('row-level security coverage', () => {
   });
 
   it('every table is either tenant-scoped or explicitly listed as global', () => {
-    const unknown = tables.filter((t) => !t.hasTenantId && !GLOBAL_TABLES.has(t.table)).map((t) => t.table);
+    const unknown = tables
+      .filter((t) => !t.hasTenantId && !GLOBAL_TABLES.has(t.table))
+      .map((t) => t.table);
     expect(unknown).toEqual([]);
   });
 
   it('the runtime role can write the tenant tables it needs to', () => {
-    const noAccess = tables.filter((t) => t.hasTenantId && !GLOBAL_TABLES.has(t.table) && !t.appCanWrite).map((t) => t.table);
+    const noAccess = tables
+      .filter((t) => t.hasTenantId && !GLOBAL_TABLES.has(t.table) && !t.appCanWrite)
+      .map((t) => t.table);
     expect(noAccess).toEqual([]);
   });
 });

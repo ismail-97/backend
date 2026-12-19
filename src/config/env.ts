@@ -39,7 +39,8 @@ export const envSchema = z
       'LOOPS_TEMPLATE_PASSWORD_CHANGED',
       'LOOPS_TEMPLATE_INVITATION',
     ] as const) {
-      if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required in production` });
+      if (!env[key])
+        ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required in production` });
     }
   });
 

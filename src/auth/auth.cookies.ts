@@ -15,7 +15,12 @@ function options(secure: boolean, maxAge?: number): CookieOptions {
   };
 }
 
-export function setRefreshCookie(res: Response, secure: boolean, token: string, maxAgeMs: number): void {
+export function setRefreshCookie(
+  res: Response,
+  secure: boolean,
+  token: string,
+  maxAgeMs: number,
+): void {
   res.cookie(refreshCookieName(secure), token, options(secure, maxAgeMs));
 }
 

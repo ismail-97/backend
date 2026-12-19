@@ -1,4 +1,12 @@
-import { BelongsTo, Column, DataType, ForeignKey, Model, PrimaryKey, Table } from 'sequelize-typescript';
+import {
+  BelongsTo,
+  Column,
+  DataType,
+  ForeignKey,
+  Model,
+  PrimaryKey,
+  Table,
+} from 'sequelize-typescript';
 import type { InvitableRole } from './roles.js';
 import { Tenant } from './tenant.model.js';
 import { User } from './user.model.js';

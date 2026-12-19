@@ -49,7 +49,10 @@ export class TokensService {
   // ---------------------------------------------------------------- access JWT
   async signAccess(userId: string, tenantId: string, sessionId: string) {
     const claims: AccessClaims = { sub: userId, tid: tenantId, sid: sessionId, typ: 'access' };
-    return { accessToken: await this.jwt.signAsync(claims, { expiresIn: this.accessTtl }), expiresIn: this.accessTtl };
+    return {
+      accessToken: await this.jwt.signAsync(claims, { expiresIn: this.accessTtl }),
+      expiresIn: this.accessTtl,
+    };
   }
 
   async verifyAccess(token: string): Promise<AccessClaims | null> {
@@ -64,7 +67,10 @@ export class TokensService {
   // ------------------------------------------------- tenant-selection token
   /** Proves "this person just entered the right password" between login and choosing a tenant. */
   signSelection(userId: string): Promise<string> {
-    return this.jwt.signAsync({ sub: userId, typ: 'tenant_select' }, { expiresIn: SELECTION_TTL_SECONDS });
+    return this.jwt.signAsync(
+      { sub: userId, typ: 'tenant_select' },
+      { expiresIn: SELECTION_TTL_SECONDS },
+    );
   }
 
   async verifySelection(token: string): Promise<string | null> {
@@ -113,7 +119,8 @@ export class TokensService {
       if (!current) return { ok: false, reason: 'unknown' };
 
       if (current.revokedAt) {
-        const recentlyRotated = current.replacedBy && Date.now() - current.revokedAt.getTime() < REUSE_GRACE_MS;
+        const recentlyRotated =
+          current.replacedBy && Date.now() - current.revokedAt.getTime() < REUSE_GRACE_MS;
         if (recentlyRotated) return { ok: false, reason: 'race' };
         // A spent token came back: assume it was stolen and end the whole session family.
         await this.revokeFamily(current.familyId, tx);
@@ -126,7 +133,13 @@ export class TokensService {
         tx,
       );
       await current.update({ revokedAt: new Date(), replacedBy: next.id }, { transaction: tx });
-      return { ok: true, userId: current.userId, tenantId: current.tenantId, familyId: current.familyId, refreshToken: next.raw };
+      return {
+        ok: true,
+        userId: current.userId,
+        tenantId: current.tenantId,
+        familyId: current.familyId,
+        refreshToken: next.raw,
+      };
     });
   }
 
@@ -146,16 +159,29 @@ export class TokensService {
 
   /** Ends every session a user has in one company (suspension, removal). Other companies are untouched. */
   async revokeForUserTenant(userId: string, tenantId: string): Promise<void> {
-    await this.refreshTokens.update({ revokedAt: new Date() }, { where: { userId, tenantId, revokedAt: null } });
+    await this.refreshTokens.update(
+      { revokedAt: new Date() },
+      { where: { userId, tenantId, revokedAt: null } },
+    );
   }
 
   async revokeAllForUser(userId: string, transaction?: Transaction): Promise<void> {
-    await this.refreshTokens.update({ revokedAt: new Date() }, { where: { userId, revokedAt: null }, transaction });
+    await this.refreshTokens.update(
+      { revokedAt: new Date() },
+      { where: { userId, revokedAt: null }, transaction },
+    );
   }
 
   // ------------------------------------------ email verification / password reset
-  async invalidateAuthTokens(userId: string, type: AuthToken['type'], transaction: Transaction): Promise<void> {
-    await this.authTokens.update({ usedAt: new Date() }, { where: { userId, type, usedAt: null }, transaction });
+  async invalidateAuthTokens(
+    userId: string,
+    type: AuthToken['type'],
+    transaction: Transaction,
+  ): Promise<void> {
+    await this.authTokens.update(
+      { usedAt: new Date() },
+      { where: { userId, type, usedAt: null }, transaction },
+    );
   }
 
   async issueAuthToken(
@@ -178,7 +204,11 @@ export class TokensService {
   }
 
   /** Single use: marks the token used and returns its owner, or null if unknown / used / expired. */
-  async consumeAuthToken(raw: string, type: AuthToken['type'], transaction: Transaction): Promise<string | null> {
+  async consumeAuthToken(
+    raw: string,
+    type: AuthToken['type'],
+    transaction: Transaction,
+  ): Promise<string | null> {
     const row = await this.authTokens.findOne({
       where: { tokenHash: sha256(raw), type, usedAt: null, expiresAt: { [Op.gt]: new Date() } },
       transaction,

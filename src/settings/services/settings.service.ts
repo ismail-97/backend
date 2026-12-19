@@ -13,7 +13,11 @@ export interface SettingsView {
   baseCurrency: string;
 }
 
-const toView = (t: Tenant): SettingsView => ({ id: t.id, name: t.name, baseCurrency: t.baseCurrency });
+const toView = (t: Tenant): SettingsView => ({
+  id: t.id,
+  name: t.name,
+  baseCurrency: t.baseCurrency,
+});
 
 @Injectable()
 export class SettingsService {
@@ -29,7 +33,10 @@ export class SettingsService {
   async update(actor: Principal, dto: UpdateSettingsDto, meta: ClientMeta): Promise<SettingsView> {
     const tenant = await this.load(actor.tenantId);
     const before = { name: tenant.name, baseCurrency: tenant.baseCurrency };
-    await tenant.update({ ...(dto.name && { name: dto.name }), ...(dto.baseCurrency && { baseCurrency: dto.baseCurrency }) });
+    await tenant.update({
+      ...(dto.name && { name: dto.name }),
+      ...(dto.baseCurrency && { baseCurrency: dto.baseCurrency }),
+    });
     await this.audit.record({
       action: 'tenant.settings_updated',
       tenantId: actor.tenantId,

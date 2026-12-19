@@ -8,16 +8,28 @@ const token = z.string().min(20).max(200);
 
 export const idParamSchema = z.uuid();
 
-export const listMembersQuerySchema = listQuerySchema(['name', 'email', 'role', 'joined'] as const).extend({
+export const listMembersQuerySchema = listQuerySchema([
+  'name',
+  'email',
+  'role',
+  'joined',
+] as const).extend({
   status: z.enum(['active', 'suspended']).optional(),
   role: z.enum(MEMBERSHIP_ROLES).optional(),
 });
 
 export const updateMemberSchema = z
-  .object({ role: z.enum(INVITABLE_ROLES).optional(), status: z.enum(['active', 'suspended']).optional() })
+  .object({
+    role: z.enum(INVITABLE_ROLES).optional(),
+    status: z.enum(['active', 'suspended']).optional(),
+  })
   .refine((v) => v.role !== undefined || v.status !== undefined, 'Nothing to change');
 
-export const listInvitationsQuerySchema = listQuerySchema(['email', 'role', 'created'] as const).extend({
+export const listInvitationsQuerySchema = listQuerySchema([
+  'email',
+  'role',
+  'created',
+] as const).extend({
   status: z.enum(['pending', 'expired', 'accepted', 'revoked']).optional(),
 });
 

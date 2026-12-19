@@ -1,7 +1,13 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/sequelize';
-import { Op, QueryTypes, UniqueConstraintError, type Transaction, type WhereOptions } from 'sequelize';
+import {
+  Op,
+  QueryTypes,
+  UniqueConstraintError,
+  type Transaction,
+  type WhereOptions,
+} from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { AuditService } from '../../audit/audit.service.js';
 import { AuthService, type AuthResult } from '../../auth/auth.service.js';
@@ -40,8 +46,16 @@ interface TokenRow {
   account_exists: boolean;
 }
 
-const statusOf = (i: Pick<Invitation, 'acceptedAt' | 'revokedAt' | 'expiresAt'>): InvitationStatus =>
-  i.acceptedAt ? 'accepted' : i.revokedAt ? 'revoked' : i.expiresAt.getTime() <= Date.now() ? 'expired' : 'pending';
+const statusOf = (
+  i: Pick<Invitation, 'acceptedAt' | 'revokedAt' | 'expiresAt'>,
+): InvitationStatus =>
+  i.acceptedAt
+    ? 'accepted'
+    : i.revokedAt
+      ? 'revoked'
+      : i.expiresAt.getTime() <= Date.now()
+        ? 'expired'
+        : 'pending';
 
 const toView = (i: Invitation, inviterName: string): InvitationView => ({
   id: i.id,
@@ -78,9 +92,12 @@ export class InvitationsService {
       const now = new Date();
       const filters: WhereOptions[] = [{ tenantId: actor.tenantId }];
       if (query.status === 'accepted') filters.push({ acceptedAt: { [Op.ne]: null } });
-      if (query.status === 'revoked') filters.push({ acceptedAt: null, revokedAt: { [Op.ne]: null } });
-      if (query.status === 'pending') filters.push({ acceptedAt: null, revokedAt: null, expiresAt: { [Op.gt]: now } });
-      if (query.status === 'expired') filters.push({ acceptedAt: null, revokedAt: null, expiresAt: { [Op.lte]: now } });
+      if (query.status === 'revoked')
+        filters.push({ acceptedAt: null, revokedAt: { [Op.ne]: null } });
+      if (query.status === 'pending')
+        filters.push({ acceptedAt: null, revokedAt: null, expiresAt: { [Op.gt]: now } });
+      if (query.status === 'expired')
+        filters.push({ acceptedAt: null, revokedAt: null, expiresAt: { [Op.lte]: now } });
       const search = searchWhere(['email'], query.q);
       if (search) filters.push(search);
 
@@ -94,36 +111,52 @@ export class InvitationsService {
     });
   }
 
-  async create(actor: Principal, dto: CreateInvitationDto, meta: ClientMeta): Promise<InvitationView> {
-    if (!canGrant(actor.role, dto.role)) throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_GRANT_ROLE');
+  async create(
+    actor: Principal,
+    dto: CreateInvitationDto,
+    meta: ClientMeta,
+  ): Promise<InvitationView> {
+    if (!canGrant(actor.role, dto.role))
+      throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_GRANT_ROLE');
 
-    const { invitation, raw } = await this.db.run({ tenantId: actor.tenantId, userId: actor.userId }, async (tx) => {
-      const existing = await this.memberships.findOne({
-        where: { tenantId: actor.tenantId },
-        include: [{ model: User, as: 'user', where: { email: dto.email }, required: true }],
-        transaction: tx,
-      });
-      if (existing) throw new ApiError(HttpStatus.CONFLICT, 'ALREADY_MEMBER');
+    const { invitation, raw } = await this.db.run(
+      { tenantId: actor.tenantId, userId: actor.userId },
+      async (tx) => {
+        const existing = await this.memberships.findOne({
+          where: { tenantId: actor.tenantId },
+          include: [{ model: User, as: 'user', where: { email: dto.email }, required: true }],
+          transaction: tx,
+        });
+        if (existing) throw new ApiError(HttpStatus.CONFLICT, 'ALREADY_MEMBER');
 
-      // Re-inviting replaces the open invitation: only the newest link works.
-      await this.invitations.update(
-        { revokedAt: new Date() },
-        { where: { tenantId: actor.tenantId, email: dto.email, acceptedAt: null, revokedAt: null }, transaction: tx },
-      );
-      const raw = randomToken();
-      const invitation = await this.invitations.create(
-        {
-          tenantId: actor.tenantId,
-          email: dto.email,
-          role: dto.role,
-          tokenHash: sha256(raw),
-          invitedBy: actor.userId,
-          expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
-        },
-        { transaction: tx },
-      );
-      return { invitation, raw };
-    });
+        // Re-inviting replaces the open invitation: only the newest link works.
+        await this.invitations.update(
+          { revokedAt: new Date() },
+          {
+            where: {
+              tenantId: actor.tenantId,
+              email: dto.email,
+              acceptedAt: null,
+              revokedAt: null,
+            },
+            transaction: tx,
+          },
+        );
+        const raw = randomToken();
+        const invitation = await this.invitations.create(
+          {
+            tenantId: actor.tenantId,
+            email: dto.email,
+            role: dto.role,
+            tokenHash: sha256(raw),
+            invitedBy: actor.userId,
+            expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
+          },
+          { transaction: tx },
+        );
+        return { invitation, raw };
+      },
+    );
 
     await this.audit.record({
       action: 'invitation.created',
@@ -139,13 +172,20 @@ export class InvitationsService {
   }
 
   async resend(actor: Principal, id: string, meta: ClientMeta): Promise<InvitationView> {
-    const { invitation, raw } = await this.db.run({ tenantId: actor.tenantId, userId: actor.userId }, async (tx) => {
-      const invitation = await this.openInvitation(actor, id, tx);
-      if (!canGrant(actor.role, invitation.role)) throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_GRANT_ROLE');
-      const raw = randomToken();
-      await invitation.update({ tokenHash: sha256(raw), expiresAt: new Date(Date.now() + INVITATION_TTL_MS) }, { transaction: tx });
-      return { invitation, raw };
-    });
+    const { invitation, raw } = await this.db.run(
+      { tenantId: actor.tenantId, userId: actor.userId },
+      async (tx) => {
+        const invitation = await this.openInvitation(actor, id, tx);
+        if (!canGrant(actor.role, invitation.role))
+          throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_GRANT_ROLE');
+        const raw = randomToken();
+        await invitation.update(
+          { tokenHash: sha256(raw), expiresAt: new Date(Date.now() + INVITATION_TTL_MS) },
+          { transaction: tx },
+        );
+        return { invitation, raw };
+      },
+    );
     await this.audit.record({
       action: 'invitation.resent',
       tenantId: actor.tenantId,
@@ -196,14 +236,21 @@ export class InvitationsService {
     try {
       await this.db.run({ tenantId: row.tenant_id }, async (tx) => {
         const user = await this.users.create(
-          { email: row.email, passwordHash, fullName: dto.fullName, locale: dto.locale, emailVerifiedAt: new Date() },
+          {
+            email: row.email,
+            passwordHash,
+            fullName: dto.fullName,
+            locale: dto.locale,
+            emailVerifiedAt: new Date(),
+          },
           { transaction: tx },
         );
         userId = user.id;
         await this.join(row, user.id, tx);
       });
     } catch (err) {
-      if (err instanceof UniqueConstraintError) throw new ApiError(HttpStatus.CONFLICT, 'ACCOUNT_EXISTS');
+      if (err instanceof UniqueConstraintError)
+        throw new ApiError(HttpStatus.CONFLICT, 'ACCOUNT_EXISTS');
       throw err;
     }
     await this.audit.record({
@@ -218,12 +265,20 @@ export class InvitationsService {
   }
 
   /** Existing, signed-in person: joins the company. The invitation must have been sent to their address. */
-  async accept(actor: Principal, dto: AcceptInvitationDto, meta: ClientMeta): Promise<{ tenant: { id: string; name: string } }> {
+  async accept(
+    actor: Principal,
+    dto: AcceptInvitationDto,
+    meta: ClientMeta,
+  ): Promise<{ tenant: { id: string; name: string } }> {
     const row = await this.pending(dto.token);
-    if (row.email.toLowerCase() !== actor.email.toLowerCase()) throw new ApiError(HttpStatus.FORBIDDEN, 'EMAIL_MISMATCH');
+    if (row.email.toLowerCase() !== actor.email.toLowerCase())
+      throw new ApiError(HttpStatus.FORBIDDEN, 'EMAIL_MISMATCH');
 
     await this.db.run({ tenantId: row.tenant_id, userId: actor.userId }, async (tx) => {
-      const already = await this.memberships.findOne({ where: { tenantId: row.tenant_id, userId: actor.userId }, transaction: tx });
+      const already = await this.memberships.findOne({
+        where: { tenantId: row.tenant_id, userId: actor.userId },
+        transaction: tx,
+      });
       if (already) throw new ApiError(HttpStatus.CONFLICT, 'ALREADY_MEMBER');
       await this.join(row, actor.userId, tx);
     });
@@ -246,7 +301,10 @@ export class InvitationsService {
       { where: { id: row.id, acceptedAt: null, revokedAt: null }, transaction: tx },
     );
     if (claimed !== 1) throw new ApiError(HttpStatus.BAD_REQUEST, 'INVALID_INVITATION');
-    await this.memberships.create({ userId, tenantId: row.tenant_id, role: row.role }, { transaction: tx });
+    await this.memberships.create(
+      { userId, tenantId: row.tenant_id, role: row.role },
+      { transaction: tx },
+    );
   }
 
   private async pending(rawToken: string): Promise<TokenRow> {
@@ -254,7 +312,8 @@ export class InvitationsService {
       replacements: { hash: sha256(rawToken) },
       type: QueryTypes.SELECT,
     });
-    const usable = row && !row.accepted_at && !row.revoked_at && new Date(row.expires_at).getTime() > Date.now();
+    const usable =
+      row && !row.accepted_at && !row.revoked_at && new Date(row.expires_at).getTime() > Date.now();
     if (!usable) throw new ApiError(HttpStatus.BAD_REQUEST, 'INVALID_INVITATION');
     return row;
   }

@@ -36,7 +36,10 @@ describe('authorization (e2e)', () => {
     const { configureApp } = await import('../src/app.setup.js');
     const { MailService } = await import('../src/mail/mail.service.js');
     const mail = new FakeMail();
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule], controllers: [ProbeController] })
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+      controllers: [ProbeController],
+    })
       .overrideProvider(MailService)
       .useValue(mail)
       .compile();
@@ -45,9 +48,22 @@ describe('authorization (e2e)', () => {
     await app.init();
 
     const email = 'authz@test.invalid';
-    await http().post('/auth/signup').send({ fullName: 'Authz User', email, password: PASSWORD, companyName: 'Authz Co', locale: 'en' }).expect(201);
-    await http().post('/auth/verify-email').send({ token: tokenFrom(mail.last('verify', email)?.url) }).expect(204);
-    token = (await http().post('/auth/login').send({ email, password: PASSWORD }).expect(200)).body.accessToken;
+    await http()
+      .post('/auth/signup')
+      .send({
+        fullName: 'Authz User',
+        email,
+        password: PASSWORD,
+        companyName: 'Authz Co',
+        locale: 'en',
+      })
+      .expect(201);
+    await http()
+      .post('/auth/verify-email')
+      .send({ token: tokenFrom(mail.last('verify', email)?.url) })
+      .expect(204);
+    token = (await http().post('/auth/login').send({ email, password: PASSWORD }).expect(200)).body
+      .accessToken;
   });
 
   afterAll(() => closeAll(app, owner));

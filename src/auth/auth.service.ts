@@ -43,12 +43,16 @@ export interface TenantChoiceBody {
 }
 
 /** `refreshToken` is delivered as an httpOnly cookie by the controller, never in the JSON body. */
-export type AuthResult = { body: SessionBody; refreshToken: string } | { body: TenantChoiceBody; refreshToken?: undefined };
+export type AuthResult =
+  | { body: SessionBody; refreshToken: string }
+  | { body: TenantChoiceBody; refreshToken?: undefined };
 
 type MembershipWithTenant = Membership & { tenant: Tenant };
 
 function uniqueConstraint(err: unknown): string | undefined {
-  return err instanceof UniqueConstraintError ? (err.original as { constraint?: string } | undefined)?.constraint : undefined;
+  return err instanceof UniqueConstraintError
+    ? (err.original as { constraint?: string } | undefined)?.constraint
+    : undefined;
 }
 
 /**
@@ -98,24 +102,43 @@ export class AuthService {
       let verifyToken = '';
       try {
         await this.db.run({ tenantId }, async (tx) => {
-          await this.tenants.create({ id: tenantId, name: dto.companyName, slug: generateSlug(dto.companyName) }, { transaction: tx });
+          await this.tenants.create(
+            { id: tenantId, name: dto.companyName, slug: generateSlug(dto.companyName) },
+            { transaction: tx },
+          );
           const user = await this.users.create(
             { email: dto.email, passwordHash, fullName: dto.fullName, locale: dto.locale },
             { transaction: tx },
           );
-          await this.memberships.create({ userId: user.id, tenantId, role: 'owner' }, { transaction: tx });
-          verifyToken = await this.tokens.issueAuthToken(user.id, 'verify_email', VERIFY_EMAIL_TTL_MS, tx);
+          await this.memberships.create(
+            { userId: user.id, tenantId, role: 'owner' },
+            { transaction: tx },
+          );
+          verifyToken = await this.tokens.issueAuthToken(
+            user.id,
+            'verify_email',
+            VERIFY_EMAIL_TTL_MS,
+            tx,
+          );
           userId = user.id;
         });
       } catch (err) {
         const constraint = uniqueConstraint(err);
-        if (constraint === 'users_email_key') throw new ApiError(HttpStatus.CONFLICT, 'EMAIL_TAKEN');
+        if (constraint === 'users_email_key')
+          throw new ApiError(HttpStatus.CONFLICT, 'EMAIL_TAKEN');
         // The internal handle is random-suffixed, so a clash is vanishingly rare: just try again.
         if (constraint === 'tenants_slug_key' && attempt < 3) continue;
         throw err;
       }
 
-      await this.audit.record({ action: 'signup', tenantId, actorUserId: userId, targetType: 'tenant', targetId: tenantId, meta });
+      await this.audit.record({
+        action: 'signup',
+        tenantId,
+        actorUserId: userId,
+        targetType: 'tenant',
+        targetId: tenantId,
+        meta,
+      });
       void this.mail.sendVerifyEmail({
         to: dto.email,
         fullName: dto.fullName,
@@ -133,7 +156,12 @@ export class AuthService {
     const valid = await this.passwords.verify(dto.password, user?.passwordHash);
 
     if (!user || !valid || user.status !== 'active') {
-      await this.audit.record({ action: 'login.failed', actorUserId: user?.id ?? null, metadata: { email: dto.email }, meta });
+      await this.audit.record({
+        action: 'login.failed',
+        actorUserId: user?.id ?? null,
+        metadata: { email: dto.email },
+        meta,
+      });
       throw new ApiError(HttpStatus.UNAUTHORIZED, 'INVALID_CREDENTIALS');
     }
     if (!user.emailVerifiedAt) {
@@ -169,9 +197,15 @@ export class AuthService {
   }
 
   /** Authenticated user moves to another company they belong to; the old session ends. */
-  async switchTenant(principal: Principal, dto: SwitchTenantDto, meta: ClientMeta): Promise<AuthResult> {
+  async switchTenant(
+    principal: Principal,
+    dto: SwitchTenantDto,
+    meta: ClientMeta,
+  ): Promise<AuthResult> {
     const user = await this.users.findByPk(principal.userId);
-    const chosen = (await this.activeMemberships(principal.userId)).find((m) => m.tenantId === dto.tenantId);
+    const chosen = (await this.activeMemberships(principal.userId)).find(
+      (m) => m.tenantId === dto.tenantId,
+    );
     if (!user || !chosen) throw new ApiError(HttpStatus.FORBIDDEN, 'NOT_A_MEMBER');
     await this.tokens.revokeFamily(principal.sessionId);
     return this.startSession(user, chosen, meta);
@@ -191,17 +225,22 @@ export class AuthService {
           meta,
         });
       }
-      throw new ApiError(HttpStatus.UNAUTHORIZED, rotated.reason === 'race' ? 'REFRESH_RACE' : 'INVALID_REFRESH_TOKEN');
+      throw new ApiError(
+        HttpStatus.UNAUTHORIZED,
+        rotated.reason === 'race' ? 'REFRESH_RACE' : 'INVALID_REFRESH_TOKEN',
+      );
     }
 
     // Role/status may have changed since the session started: re-check at every refresh.
     const user = await this.users.findByPk(rotated.userId);
-    const membership = await this.db.run({ tenantId: rotated.tenantId, userId: rotated.userId }, (tx) =>
-      this.memberships.findOne({
-        where: { userId: rotated.userId, tenantId: rotated.tenantId, status: 'active' },
-        include: [Tenant],
-        transaction: tx,
-      }),
+    const membership = await this.db.run(
+      { tenantId: rotated.tenantId, userId: rotated.userId },
+      (tx) =>
+        this.memberships.findOne({
+          where: { userId: rotated.userId, tenantId: rotated.tenantId, status: 'active' },
+          include: [Tenant],
+          transaction: tx,
+        }),
     );
     if (!user || user.status !== 'active' || !membership) {
       await this.tokens.revokeFamily(rotated.familyId);
@@ -219,19 +258,34 @@ export class AuthService {
   async logout(rawToken: string | undefined, meta: ClientMeta): Promise<void> {
     if (!rawToken) return;
     const revoked = await this.tokens.revokeByRaw(rawToken);
-    if (revoked) await this.audit.record({ action: 'logout', tenantId: revoked.tenantId, actorUserId: revoked.userId, meta });
+    if (revoked)
+      await this.audit.record({
+        action: 'logout',
+        tenantId: revoked.tenantId,
+        actorUserId: revoked.userId,
+        meta,
+      });
   }
 
   async logoutAll(principal: Principal, meta: ClientMeta): Promise<void> {
     await this.tokens.revokeAllForUser(principal.userId);
-    await this.audit.record({ action: 'logout_all', tenantId: principal.tenantId, actorUserId: principal.userId, meta });
+    await this.audit.record({
+      action: 'logout_all',
+      tenantId: principal.tenantId,
+      actorUserId: principal.userId,
+      meta,
+    });
   }
 
   // ---------------------------------------------------------- email verification
   async verifyEmail(dto: VerifyEmailDto, meta: ClientMeta): Promise<void> {
     const userId = await this.sequelize.transaction(async (tx) => {
       const id = await this.tokens.consumeAuthToken(dto.token, 'verify_email', tx);
-      if (id) await this.users.update({ emailVerifiedAt: new Date() }, { where: { id, emailVerifiedAt: null }, transaction: tx });
+      if (id)
+        await this.users.update(
+          { emailVerifiedAt: new Date() },
+          { where: { id, emailVerifiedAt: null }, transaction: tx },
+        );
       return id;
     });
     if (!userId) throw new ApiError(HttpStatus.BAD_REQUEST, 'INVALID_TOKEN');
@@ -296,14 +350,23 @@ export class AuthService {
     if (!user) throw new ApiError(HttpStatus.BAD_REQUEST, 'INVALID_TOKEN');
 
     await this.audit.record({ action: 'password.reset', actorUserId: user.id, meta });
-    void this.mail.sendPasswordChanged({ to: user.email, fullName: user.fullName, locale: user.locale });
+    void this.mail.sendPasswordChanged({
+      to: user.email,
+      fullName: user.fullName,
+      locale: user.locale,
+    });
   }
 
   // ---------------------------------------------------------------------- me
   async me(principal: Principal) {
     const memberships = await this.activeMemberships(principal.userId);
     return {
-      user: { id: principal.userId, email: principal.email, fullName: principal.fullName, locale: principal.locale },
+      user: {
+        id: principal.userId,
+        email: principal.email,
+        fullName: principal.fullName,
+        locale: principal.locale,
+      },
       tenant: { id: principal.tenantId, name: principal.tenantName },
       role: principal.role,
       tenants: memberships.map((m) => ({ id: m.tenantId, name: m.tenant.name, role: m.role })),
@@ -311,7 +374,11 @@ export class AuthService {
   }
 
   /** Signs a user in to a company they belong to, without a password (after an invitation proves their email). */
-  async startSessionForUser(userId: string, tenantId: string, meta: ClientMeta): Promise<AuthResult> {
+  async startSessionForUser(
+    userId: string,
+    tenantId: string,
+    meta: ClientMeta,
+  ): Promise<AuthResult> {
     const user = await this.users.findByPk(userId);
     const membership = (await this.activeMemberships(userId)).find((m) => m.tenantId === tenantId);
     if (!user || !membership) throw new ApiError(HttpStatus.FORBIDDEN, 'NOT_A_MEMBER');
@@ -331,10 +398,23 @@ export class AuthService {
     ) as Promise<MembershipWithTenant[]>;
   }
 
-  private async startSession(user: User, membership: MembershipWithTenant, meta: ClientMeta): Promise<AuthResult> {
-    const { raw, familyId } = await this.tokens.issueRefresh({ userId: user.id, tenantId: membership.tenantId, meta });
+  private async startSession(
+    user: User,
+    membership: MembershipWithTenant,
+    meta: ClientMeta,
+  ): Promise<AuthResult> {
+    const { raw, familyId } = await this.tokens.issueRefresh({
+      userId: user.id,
+      tenantId: membership.tenantId,
+      meta,
+    });
     const access = await this.tokens.signAccess(user.id, membership.tenantId, familyId);
-    await this.audit.record({ action: 'login.success', tenantId: membership.tenantId, actorUserId: user.id, meta });
+    await this.audit.record({
+      action: 'login.success',
+      tenantId: membership.tenantId,
+      actorUserId: user.id,
+      meta,
+    });
     return { refreshToken: raw, body: this.sessionBody(user, membership, access) };
   }
 

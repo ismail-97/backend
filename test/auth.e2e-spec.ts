@@ -4,7 +4,14 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { Sequelize } from 'sequelize-typescript';
 import { QueryTypes } from 'sequelize';
-import { FakeMail, closeAll, refreshCookie, resetDatabase, tokenFrom, useTestEnv } from './helpers.js';
+import {
+  FakeMail,
+  closeAll,
+  refreshCookie,
+  resetDatabase,
+  tokenFrom,
+  useTestEnv,
+} from './helpers.js';
 
 useTestEnv();
 
@@ -40,9 +47,18 @@ describe('auth (e2e)', () => {
     const email = over.email ?? `owner-${id}@test.invalid`;
     await http()
       .post('/auth/signup')
-      .send({ fullName: 'Test Owner', email, password: PASSWORD, companyName: over.companyName ?? `Company ${id}`, locale: over.locale ?? 'en' })
+      .send({
+        fullName: 'Test Owner',
+        email,
+        password: PASSWORD,
+        companyName: over.companyName ?? `Company ${id}`,
+        locale: over.locale ?? 'en',
+      })
       .expect(201);
-    await http().post('/auth/verify-email').send({ token: tokenFrom(mail.last('verify', email)?.url) }).expect(204);
+    await http()
+      .post('/auth/verify-email')
+      .send({ token: tokenFrom(mail.last('verify', email)?.url) })
+      .expect(204);
     const [row] = await owner.query<{ tenant_id: string }>(
       `SELECT m.tenant_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = :email`,
       { replacements: { email }, type: QueryTypes.SELECT },
@@ -50,7 +66,8 @@ describe('auth (e2e)', () => {
     return { email, tenantId: row.tenant_id };
   }
 
-  const login = (email: string, password = PASSWORD) => http().post('/auth/login').send({ email, password });
+  const login = (email: string, password = PASSWORD) =>
+    http().post('/auth/login').send({ email, password });
 
   describe('signup', () => {
     it('creates the account, requires verification, and emails a link in the user locale', async () => {
@@ -58,7 +75,13 @@ describe('auth (e2e)', () => {
       const email = `a-${id}@test.invalid`;
       const res = await http()
         .post('/auth/signup')
-        .send({ fullName: 'Ayşe Yılmaz', email: email.toUpperCase(), password: PASSWORD, companyName: 'Acme', locale: 'tr' })
+        .send({
+          fullName: 'Ayşe Yılmaz',
+          email: email.toUpperCase(),
+          password: PASSWORD,
+          companyName: 'Acme',
+          locale: 'tr',
+        })
         .expect(201);
       expect(res.body).toEqual({ status: 'verification_required' });
       expect(mail.last('verify', email)).toMatchObject({ locale: 'tr' }); // email is normalised to lowercase
@@ -85,7 +108,16 @@ describe('auth (e2e)', () => {
 
     it('does not accept a client-supplied tenant handle', async () => {
       const email = `h-${uniq()}@test.invalid`;
-      await http().post('/auth/signup').send({ fullName: 'X Y', email, password: PASSWORD, companyName: 'Co', tenantSlug: 'admin' }).expect(201);
+      await http()
+        .post('/auth/signup')
+        .send({
+          fullName: 'X Y',
+          email,
+          password: PASSWORD,
+          companyName: 'Co',
+          tenantSlug: 'admin',
+        })
+        .expect(201);
       const [row] = await owner.query<{ slug: string }>(
         `SELECT t.slug FROM tenants t JOIN memberships m ON m.tenant_id = t.id JOIN users u ON u.id = m.user_id WHERE u.email = :email`,
         { replacements: { email }, type: QueryTypes.SELECT },
@@ -99,7 +131,13 @@ describe('auth (e2e)', () => {
       ['company name too short', { companyName: 'x' }],
       ['bad email', { email: 'nope' }],
     ])('validates input: %s', async (_name, patch) => {
-      const body = { fullName: 'X Y', email: `v-${uniq()}@test.invalid`, password: PASSWORD, companyName: 'Co', ...patch };
+      const body = {
+        fullName: 'X Y',
+        email: `v-${uniq()}@test.invalid`,
+        password: PASSWORD,
+        companyName: 'Co',
+        ...patch,
+      };
       await http().post('/auth/signup').send(body).expect(400);
     });
   });
@@ -108,7 +146,10 @@ describe('auth (e2e)', () => {
     it('a link works once only', async () => {
       const id = uniq();
       const email = `ver-${id}@test.invalid`;
-      await http().post('/auth/signup').send({ fullName: 'V V', email, password: PASSWORD, companyName: 'Co' }).expect(201);
+      await http()
+        .post('/auth/signup')
+        .send({ fullName: 'V V', email, password: PASSWORD, companyName: 'Co' })
+        .expect(201);
       const token = tokenFrom(mail.last('verify', email)?.url);
       await http().post('/auth/verify-email').send({ token }).expect(204);
       const again = await http().post('/auth/verify-email').send({ token }).expect(400);
@@ -118,12 +159,18 @@ describe('auth (e2e)', () => {
     it('resend invalidates the older link', async () => {
       const id = uniq();
       const email = `res-${id}@test.invalid`;
-      await http().post('/auth/signup').send({ fullName: 'R R', email, password: PASSWORD, companyName: 'Co' }).expect(201);
+      await http()
+        .post('/auth/signup')
+        .send({ fullName: 'R R', email, password: PASSWORD, companyName: 'Co' })
+        .expect(201);
       const first = tokenFrom(mail.last('verify', email)?.url);
       await http().post('/auth/resend-verification').send({ email }).expect(202);
       await vi.waitFor(() => expect(tokenFrom(mail.last('verify', email)?.url)).not.toBe(first));
       await http().post('/auth/verify-email').send({ token: first }).expect(400);
-      await http().post('/auth/verify-email').send({ token: tokenFrom(mail.last('verify', email)?.url) }).expect(204);
+      await http()
+        .post('/auth/verify-email')
+        .send({ token: tokenFrom(mail.last('verify', email)?.url) })
+        .expect(204);
     });
 
     it('resend for an unknown address answers the same and sends nothing', async () => {
@@ -138,7 +185,12 @@ describe('auth (e2e)', () => {
     it('logs in with a verified account, sets an httpOnly refresh cookie, and /me works', async () => {
       const { email, tenantId } = await registered();
       const res = await login(email).expect(200);
-      expect(res.body).toMatchObject({ status: 'authenticated', role: 'owner', tenant: { id: tenantId }, user: { email } });
+      expect(res.body).toMatchObject({
+        status: 'authenticated',
+        role: 'owner',
+        tenant: { id: tenantId },
+        user: { email },
+      });
       expect(res.body.tenant).not.toHaveProperty('slug');
       expect(res.body).not.toHaveProperty('refreshToken');
       const setCookie = (res.headers['set-cookie'] as unknown as string[]).join(';');
@@ -146,8 +198,15 @@ describe('auth (e2e)', () => {
       expect(setCookie).toMatch(/HttpOnly/i);
       expect(setCookie).toMatch(/SameSite=Lax/i);
 
-      const me = await http().get('/auth/me').set('Authorization', `Bearer ${res.body.accessToken}`).expect(200);
-      expect(me.body).toMatchObject({ role: 'owner', tenant: { id: tenantId }, tenants: [{ id: tenantId, role: 'owner' }] });
+      const me = await http()
+        .get('/auth/me')
+        .set('Authorization', `Bearer ${res.body.accessToken}`)
+        .expect(200);
+      expect(me.body).toMatchObject({
+        role: 'owner',
+        tenant: { id: tenantId },
+        tenants: [{ id: tenantId, role: 'owner' }],
+      });
     });
 
     it('answers a wrong password and an unknown email identically', async () => {
@@ -165,7 +224,10 @@ describe('auth (e2e)', () => {
       // A tenant-selection token is signed with the same secret but must NOT work as an access token.
       const { JwtService } = await import('@nestjs/jwt');
       const jwt = app.get(JwtService);
-      const selection = await jwt.signAsync({ sub: randomUUID(), typ: 'tenant_select' }, { expiresIn: 60 });
+      const selection = await jwt.signAsync(
+        { sub: randomUUID(), typ: 'tenant_select' },
+        { expiresIn: 60 },
+      );
       await http().get('/auth/me').set('Authorization', `Bearer ${selection}`).expect(401);
     });
 
@@ -184,7 +246,10 @@ describe('auth (e2e)', () => {
       // Theft assumed: the legitimate newer token is dead too.
       await http().post('/auth/refresh').set('Cookie', second).expect(401);
 
-      const rows = await owner.query<{ action: string }>(`SELECT action FROM audit_logs WHERE action = 'token.refresh_reuse_detected'`, { type: QueryTypes.SELECT });
+      const rows = await owner.query<{ action: string }>(
+        `SELECT action FROM audit_logs WHERE action = 'token.refresh_reuse_detected'`,
+        { type: QueryTypes.SELECT },
+      );
       expect(rows.length).toBeGreaterThan(0);
     }, 20_000);
 
@@ -219,7 +284,10 @@ describe('auth (e2e)', () => {
       const { email } = await registered();
       const a = await login(email).expect(200);
       const b = await login(email).expect(200);
-      await http().post('/auth/logout-all').set('Authorization', `Bearer ${a.body.accessToken}`).expect(204);
+      await http()
+        .post('/auth/logout-all')
+        .set('Authorization', `Bearer ${a.body.accessToken}`)
+        .expect(204);
       await http().post('/auth/refresh').set('Cookie', refreshCookie(a)!).expect(401);
       await http().post('/auth/refresh').set('Cookie', refreshCookie(b)!).expect(401);
     });
@@ -251,19 +319,31 @@ describe('auth (e2e)', () => {
     /** Password login followed by choosing a tenant, as the UI does for multi-tenant users. */
     async function loginInto(email: string, tenantId: string) {
       const first = await login(email).expect(200);
-      return http().post('/auth/select-tenant').send({ selectionToken: first.body.selectionToken, tenantId }).expect(200);
+      return http()
+        .post('/auth/select-tenant')
+        .send({ selectionToken: first.body.selectionToken, tenantId })
+        .expect(200);
     }
 
     it('asks which tenant, then signs in to the chosen one with that tenant role', async () => {
       const { email, tenantA, tenantB } = await userInTwoTenants();
       const first = await login(email).expect(200);
       expect(first.body.status).toBe('select_tenant');
-      expect(first.body.tenants.map((t: { id: string }) => t.id).sort()).toEqual([tenantA, tenantB].sort());
+      expect(first.body.tenants.map((t: { id: string }) => t.id).sort()).toEqual(
+        [tenantA, tenantB].sort(),
+      );
       expect(first.body.tenants[0]).not.toHaveProperty('slug');
       expect(refreshCookie(first)).toBeUndefined(); // no session yet
 
-      const chosen = await http().post('/auth/select-tenant').send({ selectionToken: first.body.selectionToken, tenantId: tenantB }).expect(200);
-      expect(chosen.body).toMatchObject({ status: 'authenticated', role: 'dispatcher', tenant: { id: tenantB } });
+      const chosen = await http()
+        .post('/auth/select-tenant')
+        .send({ selectionToken: first.body.selectionToken, tenantId: tenantB })
+        .expect(200);
+      expect(chosen.body).toMatchObject({
+        status: 'authenticated',
+        role: 'dispatcher',
+        tenant: { id: tenantB },
+      });
       expect(refreshCookie(chosen)).toBeDefined();
     });
 
@@ -271,20 +351,30 @@ describe('auth (e2e)', () => {
       const { email } = await userInTwoTenants();
       const stranger = await registered();
       const first = await login(email).expect(200);
-      const denied = await http().post('/auth/select-tenant').send({ selectionToken: first.body.selectionToken, tenantId: stranger.tenantId }).expect(403);
+      const denied = await http()
+        .post('/auth/select-tenant')
+        .send({ selectionToken: first.body.selectionToken, tenantId: stranger.tenantId })
+        .expect(403);
       expect(denied.body.code).toBe('NOT_A_MEMBER');
     });
 
     it('rejects a forged selection token', async () => {
       const { tenantA } = await userInTwoTenants();
-      const res = await http().post('/auth/select-tenant').send({ selectionToken: 'x'.repeat(40), tenantId: tenantA }).expect(401);
+      const res = await http()
+        .post('/auth/select-tenant')
+        .send({ selectionToken: 'x'.repeat(40), tenantId: tenantA })
+        .expect(401);
       expect(res.body.code).toBe('INVALID_SELECTION_TOKEN');
     });
 
     it('switch-tenant ends the old session and starts one in the other tenant', async () => {
       const { email, tenantA, tenantB } = await userInTwoTenants();
       const inA = await loginInto(email, tenantA);
-      const switched = await http().post('/auth/switch-tenant').set('Authorization', `Bearer ${inA.body.accessToken}`).send({ tenantId: tenantB }).expect(200);
+      const switched = await http()
+        .post('/auth/switch-tenant')
+        .set('Authorization', `Bearer ${inA.body.accessToken}`)
+        .send({ tenantId: tenantB })
+        .expect(200);
       expect(switched.body).toMatchObject({ tenant: { id: tenantB }, role: 'dispatcher' });
       await http().post('/auth/refresh').set('Cookie', refreshCookie(inA)!).expect(401);
     });
@@ -293,14 +383,23 @@ describe('auth (e2e)', () => {
       const { email, tenantA } = await userInTwoTenants();
       const stranger = await registered();
       const inA = await loginInto(email, tenantA);
-      await http().post('/auth/switch-tenant').set('Authorization', `Bearer ${inA.body.accessToken}`).send({ tenantId: stranger.tenantId }).expect(403);
+      await http()
+        .post('/auth/switch-tenant')
+        .set('Authorization', `Bearer ${inA.body.accessToken}`)
+        .send({ tenantId: stranger.tenantId })
+        .expect(403);
     });
 
     it('a suspended membership loses access immediately, even with a valid token', async () => {
       const { email, tenantId } = await registered();
       const res = await login(email).expect(200);
-      await owner.query(`UPDATE memberships SET status = 'suspended' WHERE tenant_id = :tenantId`, { replacements: { tenantId } });
-      await http().get('/auth/me').set('Authorization', `Bearer ${res.body.accessToken}`).expect(401);
+      await owner.query(`UPDATE memberships SET status = 'suspended' WHERE tenant_id = :tenantId`, {
+        replacements: { tenantId },
+      });
+      await http()
+        .get('/auth/me')
+        .set('Authorization', `Bearer ${res.body.accessToken}`)
+        .expect(401);
       await http().post('/auth/refresh').set('Cookie', refreshCookie(res)!).expect(401);
     });
   });
@@ -331,7 +430,10 @@ describe('auth (e2e)', () => {
       await login(email, NEW).expect(200);
       await http().post('/auth/refresh').set('Cookie', cookie).expect(401); // old session dead
 
-      const again = await http().post('/auth/reset-password').send({ token, password: 'yet another passphrase' }).expect(400);
+      const again = await http()
+        .post('/auth/reset-password')
+        .send({ token, password: 'yet another passphrase' })
+        .expect(400);
       expect(again.body.code).toBe('INVALID_TOKEN');
     });
 
@@ -342,12 +444,21 @@ describe('auth (e2e)', () => {
       const older = tokenFrom(mail.last('reset', email)?.url);
       await http().post('/auth/forgot-password').send({ email }).expect(202);
       await vi.waitFor(() => expect(tokenFrom(mail.last('reset', email)?.url)).not.toBe(older));
-      await http().post('/auth/reset-password').send({ token: older, password: 'whatever passphrase' }).expect(400);
+      await http()
+        .post('/auth/reset-password')
+        .send({ token: older, password: 'whatever passphrase' })
+        .expect(400);
     });
 
     it('rejects weak passwords and garbage tokens', async () => {
-      await http().post('/auth/reset-password').send({ token: 'x'.repeat(43), password: 'short' }).expect(400);
-      const res = await http().post('/auth/reset-password').send({ token: 'x'.repeat(43), password: 'long enough password' }).expect(400);
+      await http()
+        .post('/auth/reset-password')
+        .send({ token: 'x'.repeat(43), password: 'short' })
+        .expect(400);
+      const res = await http()
+        .post('/auth/reset-password')
+        .send({ token: 'x'.repeat(43), password: 'long enough password' })
+        .expect(400);
       expect(res.body.code).toBe('INVALID_TOKEN');
     });
   });
@@ -356,9 +467,15 @@ describe('auth (e2e)', () => {
     const { email } = await registered();
     const res = await login(email).expect(200);
     const raw = refreshCookie(res)!.split('=')[1];
-    const [pwRow] = await owner.query<{ password_hash: string }>(`SELECT password_hash FROM users WHERE email = :email`, { replacements: { email }, type: QueryTypes.SELECT });
+    const [pwRow] = await owner.query<{ password_hash: string }>(
+      `SELECT password_hash FROM users WHERE email = :email`,
+      { replacements: { email }, type: QueryTypes.SELECT },
+    );
     expect(pwRow.password_hash).toMatch(/^\$2[aby]\$/); // bcrypt
-    const found = await owner.query(`SELECT 1 FROM refresh_tokens WHERE token_hash = :raw`, { replacements: { raw }, type: QueryTypes.SELECT });
+    const found = await owner.query(`SELECT 1 FROM refresh_tokens WHERE token_hash = :raw`, {
+      replacements: { raw },
+      type: QueryTypes.SELECT,
+    });
     expect(found).toHaveLength(0); // only the SHA-256 is stored, never the raw token
   });
 

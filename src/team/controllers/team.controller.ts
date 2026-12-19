@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import type { Request } from 'express';
@@ -28,7 +39,10 @@ export class TeamController {
   ) {}
 
   @Get('members')
-  listMembers(@CurrentUser() user: Principal, @Query({ schema: listMembersQuerySchema }) query: ListMembersQuery) {
+  listMembers(
+    @CurrentUser() user: Principal,
+    @Query({ schema: listMembersQuerySchema }) query: ListMembersQuery,
+  ) {
     return this.members.list(user, query);
   }
 
@@ -44,29 +58,48 @@ export class TeamController {
 
   @Delete('members/:id')
   @HttpCode(204)
-  async removeMember(@CurrentUser() user: Principal, @Param('id', { schema: idParamSchema }) id: string, @Req() req: Request) {
+  async removeMember(
+    @CurrentUser() user: Principal,
+    @Param('id', { schema: idParamSchema }) id: string,
+    @Req() req: Request,
+  ) {
     await this.members.remove(user, id, clientMeta(req));
   }
 
   @Get('invitations')
-  listInvitations(@CurrentUser() user: Principal, @Query({ schema: listInvitationsQuerySchema }) query: ListInvitationsQuery) {
+  listInvitations(
+    @CurrentUser() user: Principal,
+    @Query({ schema: listInvitationsQuerySchema }) query: ListInvitationsQuery,
+  ) {
     return this.invitations.list(user, query);
   }
 
   @Post('invitations')
-  createInvitation(@CurrentUser() user: Principal, @Body({ schema: createInvitationSchema }) dto: CreateInvitationDto, @Req() req: Request) {
+  createInvitation(
+    @CurrentUser() user: Principal,
+    @Body({ schema: createInvitationSchema }) dto: CreateInvitationDto,
+    @Req() req: Request,
+  ) {
     return this.invitations.create(user, dto, clientMeta(req));
   }
 
   @Post('invitations/:id/resend')
   @HttpCode(200)
-  resendInvitation(@CurrentUser() user: Principal, @Param('id', { schema: idParamSchema }) id: string, @Req() req: Request) {
+  resendInvitation(
+    @CurrentUser() user: Principal,
+    @Param('id', { schema: idParamSchema }) id: string,
+    @Req() req: Request,
+  ) {
     return this.invitations.resend(user, id, clientMeta(req));
   }
 
   @Delete('invitations/:id')
   @HttpCode(204)
-  async revokeInvitation(@CurrentUser() user: Principal, @Param('id', { schema: idParamSchema }) id: string, @Req() req: Request) {
+  async revokeInvitation(
+    @CurrentUser() user: Principal,
+    @Param('id', { schema: idParamSchema }) id: string,
+    @Req() req: Request,
+  ) {
     await this.invitations.revoke(user, id, clientMeta(req));
   }
 }

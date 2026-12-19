@@ -78,10 +78,14 @@ export class AuthController {
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     try {
-      return this.respond(res, await this.auth.refresh(readRefreshCookie(req, this.secureCookies), clientMeta(req)));
+      return this.respond(
+        res,
+        await this.auth.refresh(readRefreshCookie(req, this.secureCookies), clientMeta(req)),
+      );
     } catch (err) {
       // A lost race means a sibling request just set a fresh cookie: clearing would sign the user out.
-      if (!(err instanceof ApiError && err.code === 'REFRESH_RACE')) clearRefreshCookie(res, this.secureCookies);
+      if (!(err instanceof ApiError && err.code === 'REFRESH_RACE'))
+        clearRefreshCookie(res, this.secureCookies);
       throw err;
     }
   }
@@ -97,7 +101,11 @@ export class AuthController {
   @Can.Anyone()
   @Post('logout-all')
   @HttpCode(204)
-  async logoutAll(@CurrentUser() user: Principal, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  async logoutAll(
+    @CurrentUser() user: Principal,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     await this.auth.logoutAll(user, clientMeta(req));
     clearRefreshCookie(res, this.secureCookies);
   }
@@ -144,13 +152,21 @@ export class AuthController {
   @Public()
   @Post('reset-password')
   @HttpCode(204)
-  async resetPassword(@Body({ schema: resetPasswordSchema }) dto: ResetPasswordDto, @Req() req: Request) {
+  async resetPassword(
+    @Body({ schema: resetPasswordSchema }) dto: ResetPasswordDto,
+    @Req() req: Request,
+  ) {
     await this.auth.resetPassword(dto, clientMeta(req));
   }
 
   private respond(res: Response, result: AuthResult) {
     if (result.refreshToken) {
-      setRefreshCookie(res, this.secureCookies, result.refreshToken, this.tokens.refreshTtlMilliseconds);
+      setRefreshCookie(
+        res,
+        this.secureCookies,
+        result.refreshToken,
+        this.tokens.refreshTtlMilliseconds,
+      );
     }
     return result.body;
   }

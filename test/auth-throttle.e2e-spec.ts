@@ -30,7 +30,9 @@ describe('rate limiting (e2e)', () => {
   it('blocks repeated attempts against one account (10 per 15 minutes), from any IP', async () => {
     const statuses: number[] = [];
     for (let i = 0; i < 12; i++) {
-      const res = await http().post('/auth/login').send({ email: 'victim@test.invalid', password: `guess-${i}` });
+      const res = await http()
+        .post('/auth/login')
+        .send({ email: 'victim@test.invalid', password: `guess-${i}` });
       statuses.push(res.status);
     }
     expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
@@ -38,7 +40,9 @@ describe('rate limiting (e2e)', () => {
   });
 
   it('does not let one account block a different account', async () => {
-    const res = await http().post('/auth/login').send({ email: 'someone-else@test.invalid', password: 'whatever12345' });
+    const res = await http()
+      .post('/auth/login')
+      .send({ email: 'someone-else@test.invalid', password: 'whatever12345' });
     expect(res.status).toBe(401);
   });
 

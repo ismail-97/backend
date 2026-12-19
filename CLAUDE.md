@@ -52,3 +52,7 @@ src/<feature>/
 ## Tests
 - New table: add an isolation test (tenant A cannot read or write tenant B).
 - New endpoint: cover success, validation failure, auth/role failure.
+
+## Formatting
+
+Prettier owns formatting (`printWidth` 100, see `.prettierrc`). Do not hand-wrap or fight it: staged files are formatted on commit, `pnpm format` formats everything, and CI runs `pnpm format:check`. Keep lines under 100 characters.

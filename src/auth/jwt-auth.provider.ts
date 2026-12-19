@@ -1,6 +1,10 @@
 import { Injectable, type ExecutionContext } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
-import { AuthenticationError, AuthenticationProvider, AuthenticationRegistry } from '@nestjs/authentication';
+import {
+  AuthenticationError,
+  AuthenticationProvider,
+  AuthenticationRegistry,
+} from '@nestjs/authentication';
 import { Membership, Tenant, User } from '../database/models/index.js';
 import { TenantDb } from '../database/tenant-db.service.js';
 import type { Principal } from './auth.types.js';
@@ -36,7 +40,8 @@ export class JwtAuthProvider extends AuthenticationProvider<Principal> {
         transaction: tx,
       }),
     );
-    if (!membership || membership.user.status !== 'active') throw new AuthenticationError('Invalid or expired token');
+    if (!membership || membership.user.status !== 'active')
+      throw new AuthenticationError('Invalid or expired token');
 
     return {
       user: {

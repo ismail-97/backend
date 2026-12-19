@@ -47,14 +47,24 @@ export class InvitationsController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.invitations.register(dto, clientMeta(req));
-    if (result.refreshToken) setRefreshCookie(res, this.secureCookies, result.refreshToken, this.tokens.refreshTtlMilliseconds);
+    if (result.refreshToken)
+      setRefreshCookie(
+        res,
+        this.secureCookies,
+        result.refreshToken,
+        this.tokens.refreshTtlMilliseconds,
+      );
     return result.body;
   }
 
   @Can.Anyone()
   @Post('accept')
   @HttpCode(200)
-  accept(@CurrentUser() user: Principal, @Body({ schema: acceptInvitationSchema }) dto: AcceptInvitationDto, @Req() req: Request) {
+  accept(
+    @CurrentUser() user: Principal,
+    @Body({ schema: acceptInvitationSchema }) dto: AcceptInvitationDto,
+    @Req() req: Request,
+  ) {
     return this.invitations.accept(user, dto, clientMeta(req));
   }
 }

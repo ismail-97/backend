@@ -43,7 +43,9 @@ export class MembersService {
 
       const page = await paginate(this.memberships, query, {
         where: { [Op.and]: filters },
-        include: [{ model: User, as: 'user', attributes: ['id', 'fullName', 'email'], required: true }],
+        include: [
+          { model: User, as: 'user', attributes: ['id', 'fullName', 'email'], required: true },
+        ],
         sortMap: {
           name: Sequelize.col('user.full_name'),
           email: Sequelize.col('user.email'),
@@ -57,14 +59,26 @@ export class MembersService {
     });
   }
 
-  async update(actor: Principal, id: string, dto: UpdateMemberDto, meta: ClientMeta): Promise<MemberView> {
-    const { view, before } = await this.db.run({ tenantId: actor.tenantId, userId: actor.userId }, async (tx) => {
-      const member = await this.mustManage(actor, id, tx);
-      if (dto.role && !canGrant(actor.role, dto.role)) throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_GRANT_ROLE');
-      const before = { role: member.role, status: member.status };
-      await member.update({ ...(dto.role && { role: dto.role }), ...(dto.status && { status: dto.status }) }, { transaction: tx });
-      return { view: toView(member), before };
-    });
+  async update(
+    actor: Principal,
+    id: string,
+    dto: UpdateMemberDto,
+    meta: ClientMeta,
+  ): Promise<MemberView> {
+    const { view, before } = await this.db.run(
+      { tenantId: actor.tenantId, userId: actor.userId },
+      async (tx) => {
+        const member = await this.mustManage(actor, id, tx);
+        if (dto.role && !canGrant(actor.role, dto.role))
+          throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_GRANT_ROLE');
+        const before = { role: member.role, status: member.status };
+        await member.update(
+          { ...(dto.role && { role: dto.role }), ...(dto.status && { status: dto.status }) },
+          { transaction: tx },
+        );
+        return { view: toView(member), before };
+      },
+    );
 
     // Sessions end now; the access token already stops working on its next request (membership is re-read each time).
     if (dto.status === 'suspended' && before.status !== 'suspended') {
@@ -95,11 +109,14 @@ export class MembersService {
   }
 
   async remove(actor: Principal, id: string, meta: ClientMeta): Promise<void> {
-    const userId = await this.db.run({ tenantId: actor.tenantId, userId: actor.userId }, async (tx) => {
-      const member = await this.mustManage(actor, id, tx);
-      await member.destroy({ transaction: tx });
-      return member.userId;
-    });
+    const userId = await this.db.run(
+      { tenantId: actor.tenantId, userId: actor.userId },
+      async (tx) => {
+        const member = await this.mustManage(actor, id, tx);
+        await member.destroy({ transaction: tx });
+        return member.userId;
+      },
+    );
     await this.tokens.revokeForUserTenant(userId, actor.tenantId);
     await this.audit.record({
       action: 'member.removed',
@@ -119,8 +136,10 @@ export class MembersService {
       transaction: tx,
     });
     if (!member) throw new ApiError(HttpStatus.NOT_FOUND, 'MEMBER_NOT_FOUND');
-    if (member.userId === actor.userId) throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_MODIFY_SELF');
-    if (!canManageMember(actor.role, member.role)) throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_MODIFY_MEMBER');
+    if (member.userId === actor.userId)
+      throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_MODIFY_SELF');
+    if (!canManageMember(actor.role, member.role))
+      throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_MODIFY_MEMBER');
     return member;
   }
 }

@@ -31,6 +31,7 @@ jobs:
           SECRET=$(node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))")
           sed -i "s|^JWT_ACCESS_SECRET=.*|JWT_ACCESS_SECRET=$SECRET|" .env
 
+      - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm build

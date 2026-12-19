@@ -21,7 +21,11 @@ export class SettingsController {
 
   @Can(AccessPolicy, 'manageSettings')
   @Patch()
-  update(@CurrentUser() user: Principal, @Body({ schema: updateSettingsSchema }) dto: UpdateSettingsDto, @Req() req: Request) {
+  update(
+    @CurrentUser() user: Principal,
+    @Body({ schema: updateSettingsSchema }) dto: UpdateSettingsDto,
+    @Req() req: Request,
+  ) {
     return this.settings.update(user, dto, clientMeta(req));
   }
 }

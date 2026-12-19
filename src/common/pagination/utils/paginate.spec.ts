@@ -7,7 +7,13 @@ const schema = listQuerySchema(['name', 'createdAt'] as const);
 
 describe('listQuerySchema', () => {
   it('applies defaults', () => {
-    expect(schema.parse({})).toEqual({ page: 1, limit: 20, q: undefined, sort: undefined, order: 'asc' });
+    expect(schema.parse({})).toEqual({
+      page: 1,
+      limit: 20,
+      q: undefined,
+      sort: undefined,
+      order: 'asc',
+    });
   });
   it('coerces query-string numbers', () => {
     expect(schema.parse({ page: '3', limit: '50' })).toMatchObject({ page: 3, limit: 50 });
@@ -42,9 +48,15 @@ describe('searchWhere', () => {
 describe('buildOrder', () => {
   const sortMap = { name: 'full_name' };
   it('adds id as a tiebreaker', () => {
-    expect(buildOrder({ sort: 'name', order: 'desc' }, sortMap)).toEqual([['full_name', 'DESC'], ['id', 'ASC']]);
+    expect(buildOrder({ sort: 'name', order: 'desc' }, sortMap)).toEqual([
+      ['full_name', 'DESC'],
+      ['id', 'ASC'],
+    ]);
   });
   it('falls back to the default order', () => {
-    expect(buildOrder({ order: 'asc' }, sortMap)).toEqual([['createdAt', 'DESC'], ['id', 'ASC']]);
+    expect(buildOrder({ order: 'asc' }, sortMap)).toEqual([
+      ['createdAt', 'DESC'],
+      ['id', 'ASC'],
+    ]);
   });
 });

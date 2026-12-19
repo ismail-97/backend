@@ -29,7 +29,10 @@ export const loginSchema = z.object({
 });
 
 // The selection token is a JWT (longer than the opaque tokens).
-export const selectTenantSchema = z.object({ selectionToken: z.string().min(20).max(1000), tenantId: z.uuid() });
+export const selectTenantSchema = z.object({
+  selectionToken: z.string().min(20).max(1000),
+  tenantId: z.uuid(),
+});
 export const switchTenantSchema = z.object({ tenantId: z.uuid() });
 export const verifyEmailSchema = z.object({ token });
 export const emailOnlySchema = z.object({ email });
