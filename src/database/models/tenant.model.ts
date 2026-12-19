@@ -14,4 +14,7 @@ export class Tenant extends Model {
 
   @Column(DataType.TEXT)
   plan: string;
+
+  @Column({ field: 'base_currency', type: DataType.TEXT })
+  baseCurrency: string;
 }

@@ -11,6 +11,8 @@ import { validateEnv, type Env } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health/health.controller.js';
 import { MailModule } from './mail/mail.module.js';
+import { SettingsModule } from './settings/settings.module.js';
+import { TeamModule } from './team/team.module.js';
 
 const MINUTE = 60_000;
 
@@ -52,6 +54,8 @@ function bodyEmail(req: Record<string, any>): string | null {
     AuditModule,
     MailModule,
     AuthModule,
+    TeamModule,
+    SettingsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

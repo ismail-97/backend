@@ -1,7 +1,8 @@
-import { Op, type FindAndCountOptions, type Model, type ModelStatic, type Order, type WhereOptions } from 'sequelize';
+import { Op, col, type FindAndCountOptions, type Model, type ModelStatic, type Order, type WhereOptions } from 'sequelize';
 import type { ListQuery, Paginated } from '../types/pagination.types.js';
 
-export type SortMap = Record<string, string>;
+/** Public sort key -> column. Use `Sequelize.col('user.full_name')` for a joined column. */
+export type SortMap = Record<string, string | ReturnType<typeof col>>;
 
 /** Escapes `%`, `_` and `\` so user input is matched literally by LIKE. */
 export function escapeLike(value: string): string {

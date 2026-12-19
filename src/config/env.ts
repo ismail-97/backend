@@ -28,6 +28,7 @@ export const envSchema = z
     LOOPS_TEMPLATE_VERIFY_EMAIL: z.string().optional(),
     LOOPS_TEMPLATE_RESET_PASSWORD: z.string().optional(),
     LOOPS_TEMPLATE_PASSWORD_CHANGED: z.string().optional(),
+    LOOPS_TEMPLATE_INVITATION: z.string().optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
@@ -36,6 +37,7 @@ export const envSchema = z
       'LOOPS_TEMPLATE_VERIFY_EMAIL',
       'LOOPS_TEMPLATE_RESET_PASSWORD',
       'LOOPS_TEMPLATE_PASSWORD_CHANGED',
+      'LOOPS_TEMPLATE_INVITATION',
     ] as const) {
       if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required in production` });
     }

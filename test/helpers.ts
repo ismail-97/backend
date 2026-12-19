@@ -40,7 +40,7 @@ export function useTestEnv(overrides: Record<string, string> = {}): void {
 }
 
 export interface SentMail {
-  kind: 'verify' | 'reset' | 'changed';
+  kind: 'verify' | 'reset' | 'changed' | 'invite';
   to: string;
   url?: string;
   locale: string;
@@ -57,6 +57,9 @@ export class FakeMail {
   }
   async sendPasswordChanged(r: { to: string; locale: string }) {
     this.sent.push({ kind: 'changed', to: r.to, locale: r.locale });
+  }
+  async sendInvitation(r: { to: string; acceptUrl: string; locale: string }) {
+    this.sent.push({ kind: 'invite', to: r.to, url: r.acceptUrl, locale: r.locale });
   }
   last(kind: SentMail['kind'], to: string): SentMail | undefined {
     return [...this.sent].reverse().find((m) => m.kind === kind && m.to === to);

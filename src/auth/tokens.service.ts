@@ -144,6 +144,11 @@ export class TokensService {
     return { userId: row.userId, tenantId: row.tenantId };
   }
 
+  /** Ends every session a user has in one company (suspension, removal). Other companies are untouched. */
+  async revokeForUserTenant(userId: string, tenantId: string): Promise<void> {
+    await this.refreshTokens.update({ revokedAt: new Date() }, { where: { userId, tenantId, revokedAt: null } });
+  }
+
   async revokeAllForUser(userId: string, transaction?: Transaction): Promise<void> {
     await this.refreshTokens.update({ revokedAt: new Date() }, { where: { userId, revokedAt: null }, transaction });
   }

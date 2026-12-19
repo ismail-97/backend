@@ -24,6 +24,6 @@ import { TokensService } from './tokens.service.js';
   ],
   controllers: [AuthController],
   providers: [AuthService, TokensService, PasswordService, JwtAuthProvider],
-  exports: [TokensService],
+  exports: [AuthService, TokensService, PasswordService],
 })
 export class AuthModule {}

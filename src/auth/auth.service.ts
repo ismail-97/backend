@@ -310,6 +310,14 @@ export class AuthService {
     };
   }
 
+  /** Signs a user in to a company they belong to, without a password (after an invitation proves their email). */
+  async startSessionForUser(userId: string, tenantId: string, meta: ClientMeta): Promise<AuthResult> {
+    const user = await this.users.findByPk(userId);
+    const membership = (await this.activeMemberships(userId)).find((m) => m.tenantId === tenantId);
+    if (!user || !membership) throw new ApiError(HttpStatus.FORBIDDEN, 'NOT_A_MEMBER');
+    return this.startSession(user, membership, meta);
+  }
+
   // ----------------------------------------------------------------- helpers
   private activeMemberships(userId: string): Promise<MembershipWithTenant[]> {
     // userId-only context: RLS lets a user read their own memberships across tenants.

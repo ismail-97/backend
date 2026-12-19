@@ -33,8 +33,18 @@ export class MailService {
     return this.send('LOOPS_TEMPLATE_PASSWORD_CHANGED', r, {});
   }
 
+  /** The invitee has no name yet, so this goes to a bare address. */
+  sendInvitation(r: { to: string; inviterName: string; companyName: string; role: string; acceptUrl: string; locale: Locale }): Promise<void> {
+    return this.send('LOOPS_TEMPLATE_INVITATION', { to: r.to, fullName: '', locale: r.locale }, {
+      inviterName: r.inviterName,
+      companyName: r.companyName,
+      role: r.role,
+      acceptUrl: r.acceptUrl,
+    });
+  }
+
   private async send(
-    templateKey: 'LOOPS_TEMPLATE_VERIFY_EMAIL' | 'LOOPS_TEMPLATE_RESET_PASSWORD' | 'LOOPS_TEMPLATE_PASSWORD_CHANGED',
+    templateKey: 'LOOPS_TEMPLATE_VERIFY_EMAIL' | 'LOOPS_TEMPLATE_RESET_PASSWORD' | 'LOOPS_TEMPLATE_PASSWORD_CHANGED' | 'LOOPS_TEMPLATE_INVITATION',
     r: Recipient,
     vars: Record<string, string>,
   ): Promise<void> {

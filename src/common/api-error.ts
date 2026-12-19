@@ -12,7 +12,16 @@ export type ErrorCode =
   | 'INVALID_REFRESH_TOKEN'
   /** Another request just spent this token (two tabs refreshing at once). Retry; the session is fine. */
   | 'REFRESH_RACE'
-  | 'TOO_MANY_REQUESTS';
+  | 'TOO_MANY_REQUESTS'
+  | 'MEMBER_NOT_FOUND'
+  | 'INVITATION_NOT_FOUND'
+  | 'INVALID_INVITATION'
+  | 'ALREADY_MEMBER'
+  | 'ACCOUNT_EXISTS'
+  | 'EMAIL_MISMATCH'
+  | 'CANNOT_MODIFY_SELF'
+  | 'CANNOT_MODIFY_MEMBER'
+  | 'CANNOT_GRANT_ROLE';
 
 export class ApiError extends HttpException {
   constructor(
