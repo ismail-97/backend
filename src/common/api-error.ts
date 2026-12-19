@@ -52,7 +52,20 @@ export type ErrorCode =
   | 'TICKET_HAS_SHIPMENTS'
   | 'LEG_HAS_SHIPMENTS'
   /** One live shipment per customer per flight. */
-  | 'CUSTOMER_ALREADY_ON_FLIGHT';
+  | 'CUSTOMER_ALREADY_ON_FLIGHT'
+  | 'PRICE_LIST_NOT_FOUND'
+  /** An item line has no price in any applicable list and none was entered by hand. */
+  | 'PRICE_MISSING'
+  /** A discount larger than the goods, or nothing to pay. */
+  | 'INVALID_TOTAL'
+  /** Items, weights, customer and price are fixed once a payment exists. */
+  | 'SHIPMENT_PRICE_LOCKED'
+  | 'SHIPMENT_HAS_PAYMENTS'
+  /** A conversion was needed and no rate was confirmed for it. */
+  | 'RATE_REQUIRED'
+  | 'OVERPAYMENT'
+  | 'PAYMENT_NOT_FOUND'
+  | 'PAYMENT_ALREADY_VOIDED';
 
 export class ApiError extends HttpException {
   constructor(

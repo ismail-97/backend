@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
+import { PricingCoreModule } from '../common/pricing/pricing-core.module.js';
 import {
   Flight,
   Shipment,
@@ -12,6 +13,7 @@ import { PortalService } from './services/portal.service.js';
 
 @Module({
   imports: [
+    PricingCoreModule,
     SequelizeModule.forFeature([Shipment, ShipmentItem, ShipmentStatusHistory, Flight, TicketLeg]),
   ],
   controllers: [PortalController],

@@ -32,6 +32,12 @@ export class PortalController {
   }
 
   @Can(AccessPolicy, 'usePortal')
+  @Get('shipments/:id/price')
+  price(@CurrentUser() user: Principal, @Param('id', { schema: idParamSchema }) id: string) {
+    return this.service.getPrice(user, id);
+  }
+
+  @Can(AccessPolicy, 'usePortal')
   @Get('flights')
   flights(
     @CurrentUser() user: Principal,

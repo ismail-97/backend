@@ -39,6 +39,8 @@ export interface ShipmentView {
   number: number;
   status: ShipmentStatus;
   paymentStatus: PaymentStatus;
+  /** An invoice exists: items, weights, customer and price can no longer change. */
+  priceLocked: boolean;
   customer: { id: string; name: string };
   leg: LegView;
   delivery: DeliveryView;

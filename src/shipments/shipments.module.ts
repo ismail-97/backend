@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { FlightLimitService } from '../common/travel/flight-limit.service.js';
+import { PricingCoreModule } from '../common/pricing/pricing-core.module.js';
 import { LegLoadService } from '../common/travel/leg-load.service.js';
 import {
   Category,
@@ -8,6 +9,7 @@ import {
   CustomerAddress,
   CustomerPhone,
   Flight,
+  Invoice,
   Shipment,
   ShipmentItem,
   ShipmentStatusHistory,
@@ -20,6 +22,7 @@ import { ShipmentsService } from './services/shipments.service.js';
 
 @Module({
   imports: [
+    PricingCoreModule,
     SequelizeModule.forFeature([
       Shipment,
       ShipmentItem,
@@ -27,6 +30,7 @@ import { ShipmentsService } from './services/shipments.service.js';
       Customer,
       CustomerAddress,
       CustomerPhone,
+      Invoice,
       Category,
       Ticket,
       TicketLeg,

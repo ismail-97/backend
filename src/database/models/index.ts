@@ -1,3 +1,10 @@
+import { PriceList } from './price-list.model.js';
+import { PriceListVersion } from './price-list-version.model.js';
+import { PriceListItem } from './price-list-item.model.js';
+import { Invoice } from './invoice.model.js';
+import { InvoiceLine } from './invoice-line.model.js';
+import { Payment } from './payment.model.js';
+import { ExchangeRate } from './exchange-rate.model.js';
 import { Shipment } from './shipment.model.js';
 import { ShipmentItem } from './shipment-item.model.js';
 import { ShipmentStatusHistory } from './shipment-status-history.model.js';
@@ -22,9 +29,17 @@ import { RefreshToken } from './refresh-token.model.js';
 import { Tenant } from './tenant.model.js';
 import { User } from './user.model.js';
 
+export * from './money.js';
 export * from './roles.js';
 export * from './shipment-status.js';
 export {
+  PriceList,
+  PriceListVersion,
+  PriceListItem,
+  Invoice,
+  InvoiceLine,
+  Payment,
+  ExchangeRate,
   Shipment,
   ShipmentItem,
   ShipmentStatusHistory,
@@ -52,6 +67,13 @@ export {
 
 /** Single registry: DatabaseModule registers these, feature modules use forFeature() with a subset. */
 export const MODELS = [
+  PriceList,
+  PriceListVersion,
+  PriceListItem,
+  Invoice,
+  InvoiceLine,
+  Payment,
+  ExchangeRate,
   Shipment,
   ShipmentItem,
   ShipmentStatusHistory,

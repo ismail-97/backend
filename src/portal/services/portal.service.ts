@@ -4,6 +4,8 @@ import { Op, type Transaction, type WhereOptions } from 'sequelize';
 import type { Principal } from '../../auth/auth.types.js';
 import { ApiError } from '../../common/api-error.js';
 import { paginate, type Paginated } from '../../common/pagination/index.js';
+import { QuoteService } from '../../common/pricing/quote.service.js';
+import type { QuoteView } from '../../common/pricing/quote.types.js';
 import { sumKg } from '../../common/travel/capacity.js';
 import { toFlightSummary, type FlightSummary } from '../../common/travel/flight-summary.js';
 import {
@@ -27,6 +29,7 @@ import type { PortalShipmentView } from '../types/portal.types.js';
 export class PortalService {
   constructor(
     private readonly db: TenantDb,
+    private readonly quotes: QuoteService,
     @InjectModel(Shipment) private readonly shipments: typeof Shipment,
     @InjectModel(ShipmentItem) private readonly items: typeof ShipmentItem,
     @InjectModel(ShipmentStatusHistory) private readonly history: typeof ShipmentStatusHistory,
@@ -67,6 +70,22 @@ export class PortalService {
       return {
         ...view,
         history: history.map((h) => ({ status: h.toStatus, changedAt: h.changedAt })),
+      };
+    });
+  }
+
+  /** Only the customer's own shipment; category ids are of no use to them. */
+  getPrice(actor: Principal, id: string): Promise<QuoteView> {
+    return this.run(actor, async (tx) => {
+      const row = await this.shipments.findOne({
+        where: { ...this.own(actor), id },
+        transaction: tx,
+      });
+      if (!row) throw new ApiError(HttpStatus.NOT_FOUND, 'SHIPMENT_NOT_FOUND');
+      const quote = await this.quotes.quote(row, tx);
+      return {
+        ...quote,
+        lines: quote.lines.map((l) => ({ ...l, categoryId: null, manual: false })),
       };
     });
   }

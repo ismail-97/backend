@@ -60,3 +60,15 @@ Four roles per company: **owner**, **admin**, **editor**, **customer**. Abilitie
 - **Load**: weight of the non-archived shipments on a leg. Shown against capacity; overbooking warns, never blocks.
 - **Guards**: a flight or ticket carrying shipments cannot be archived (`FLIGHT_HAS_SHIPMENTS`, `TICKET_HAS_SHIPMENTS`); a leg referenced by any shipment cannot be removed (`LEG_HAS_SHIPMENTS`). A shipment cannot be created, moved or unarchived onto an archived ticket or flight.
 - **Portal** (`/portal/*`, customer role only): own shipments and their status history, all upcoming flights, and past flights that carried their goods. No traveler, capacity, staff notes or staff names.
+
+## Pricing and payments (phase 5)
+- **Price lists**: a name and one fixed currency; at most one is the company default, and a customer may have their own. Versions are immutable, with an effective date; the newest one already in force applies.
+- **Prices**: per category, per kg or per unit, optionally for one route (origin and destination country). A price without a category covers every other category.
+- **Which price**: the customer's list first, then the default list (only if in the same currency). Within a list: category on the route, category anywhere, catch-all on the route, catch-all.
+- **By hand**: before the first payment, owner and admin may set the price of a category on a shipment and add discounts or fees. Kept in the currency the shipment was priced in.
+- **Freezing**: the first payment creates a numbered invoice. Items, weights, customer and price are then fixed (`SHIPMENT_PRICE_LOCKED`); the leg can still change. A shipment with payments cannot be archived.
+- **Payments**: any supported currency. The person confirms a rate towards the invoice currency and the base currency; nothing is applied unasked, and confirmed rates are remembered as suggestions. A converted payment within 0.5% over the balance settles it; beyond that it is rejected (`OVERPAYMENT`).
+- **Voiding**: payments are voided with a reason, never deleted. When none is left the invoice is voided and the price unlocks.
+- **Status**: `payment_status` is derived from live payments.
+- **Access**: owner and admin manage lists and payments. Editors and the customer see a shipment's lines, total, paid and balance.
+- **Deferred**: converting ticket costs to the base currency moves to phase 7, where profit needs it.

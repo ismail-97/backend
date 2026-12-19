@@ -18,6 +18,9 @@ export class Customer extends Model {
   @Column(DataType.TEXT)
   notes: string | null;
 
+  @Column({ field: 'price_list_id', type: DataType.UUID })
+  priceListId: string | null;
+
   @HasMany(() => CustomerPhone)
   phones: CustomerPhone[];
 

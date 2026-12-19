@@ -10,6 +10,7 @@ import {
 } from 'sequelize-typescript';
 import type { Relation } from './relation.js';
 import { Customer } from './customer.model.js';
+import type { ManualPricing } from './money.js';
 import { ShipmentItem } from './shipment-item.model.js';
 import type { PaymentStatus, ShipmentStatus } from './shipment-status.js';
 import { TicketLeg } from './ticket-leg.model.js';
@@ -64,6 +65,9 @@ export class Shipment extends Model {
 
   @Column(DataType.TEXT)
   notes: string | null;
+
+  @Column({ field: 'manual_pricing', type: DataType.JSONB })
+  manualPricing: ManualPricing | null;
 
   @Column({ field: 'created_by', type: DataType.UUID })
   createdBy: string;

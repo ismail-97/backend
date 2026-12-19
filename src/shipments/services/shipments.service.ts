@@ -11,6 +11,7 @@ import {
   type ArchivableListQuery,
   type CrudConfig,
 } from '../../common/master-data/services/archivable-crud.service.js';
+import { QuoteService } from '../../common/pricing/quote.service.js';
 import { sumKg } from '../../common/travel/capacity.js';
 import { FlightLimitService } from '../../common/travel/flight-limit.service.js';
 import {
@@ -18,6 +19,7 @@ import {
   Customer,
   CustomerAddress,
   CustomerPhone,
+  Invoice,
   Shipment,
   ShipmentItem,
   ShipmentStatusHistory,
@@ -58,6 +60,7 @@ export class ShipmentsService extends ArchivableCrudService<
     private readonly sequelize: Sequelize,
     private readonly legs: ShipmentLegsService,
     private readonly flightLimit: FlightLimitService,
+    private readonly quotes: QuoteService,
     @InjectModel(Shipment) model: typeof Shipment,
     @InjectModel(ShipmentItem) private readonly items: typeof ShipmentItem,
     @InjectModel(ShipmentStatusHistory) private readonly history: typeof ShipmentStatusHistory,
@@ -66,6 +69,7 @@ export class ShipmentsService extends ArchivableCrudService<
     @InjectModel(CustomerPhone) private readonly phones: typeof CustomerPhone,
     @InjectModel(Category) private readonly categories: typeof Category,
     @InjectModel(TicketLeg) private readonly ticketLegs: typeof TicketLeg,
+    @InjectModel(Invoice) private readonly invoices: typeof Invoice,
   ) {
     super(db, audit, model);
   }
@@ -163,6 +167,8 @@ export class ShipmentsService extends ArchivableCrudService<
     if (!row?.archivedAt && (newCustomer || legId !== row?.ticketLegId))
       await this.flightLimit.assertCustomerFree(legId, customerId, row?.id ?? null, tx);
 
+    if (row && (dto.items || newCustomer)) await this.assertUnlocked(actor, row.id, tx);
+
     const extra: Record<string, unknown> = {
       ...(await this.addressCopy(customerId, dto.addressId, newCustomer, tx)),
       ...(await this.phoneCopy(customerId, dto.phoneId, newCustomer, tx)),
@@ -192,6 +198,9 @@ export class ShipmentsService extends ArchivableCrudService<
     archived: boolean,
     tx: Transaction,
   ): Promise<void> {
+    // Money received must be voided before the goods can disappear from the books.
+    if (archived && (await this.quotes.liveInvoice(row.id, tx)))
+      throw new ApiError(HttpStatus.CONFLICT, 'SHIPMENT_HAS_PAYMENTS');
     // A shipment cannot come back onto a cancelled ticket or flight.
     if (!archived) await this.legs.assertOpen(actor.tenantId, row.ticketLegId, tx);
   }
@@ -206,9 +215,16 @@ export class ShipmentsService extends ArchivableCrudService<
       await this.flightLimit.assertCustomerFree(row.ticketLegId, row.customerId, row.id, tx);
   }
 
+  /** Locks the row first, so a payment cannot freeze the price halfway through an edit. */
+  private async assertUnlocked(actor: Principal, id: string, tx: Transaction): Promise<void> {
+    await this.mustFind(actor, id, tx, true);
+    if (await this.quotes.liveInvoice(id, tx))
+      throw new ApiError(HttpStatus.CONFLICT, 'SHIPMENT_PRICE_LOCKED');
+  }
+
   protected async toViews(rows: Shipment[], tx: Transaction): Promise<ShipmentView[]> {
     if (rows.length === 0) return [];
-    const [customers, items, legs] = await Promise.all([
+    const [customers, items, legs, invoices] = await Promise.all([
       this.customers.findAll({
         where: { id: rows.map((r) => r.customerId) },
         attributes: ['id', 'name'],
@@ -224,7 +240,13 @@ export class ShipmentsService extends ArchivableCrudService<
         rows.map((r) => r.ticketLegId),
         tx,
       ),
+      this.invoices.findAll({
+        where: { shipmentId: rows.map((r) => r.id), voidedAt: null },
+        attributes: ['shipmentId'],
+        transaction: tx,
+      }),
     ]);
+    const locked = new Set(invoices.map((i) => i.shipmentId));
     const nameOf = new Map(customers.map((c) => [c.id, c.name]));
 
     return rows.map((r) => {
@@ -234,6 +256,7 @@ export class ShipmentsService extends ArchivableCrudService<
         number: r.number,
         status: r.status,
         paymentStatus: r.paymentStatus,
+        priceLocked: locked.has(r.id),
         customer: { id: r.customerId, name: nameOf.get(r.customerId)! },
         leg: legs.get(r.ticketLegId)!,
         delivery: {
