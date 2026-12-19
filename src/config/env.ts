@@ -18,6 +18,15 @@ export const envSchema = z
 
     DATABASE_URL: z.string().url(),
     DATABASE_MIGRATION_URL: z.string().url().optional(),
+    /** Connections per app instance. Keep instances x DB_POOL_MAX below Postgres max_connections. */
+    DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(20),
+    DB_POOL_MIN: z.coerce.number().int().min(0).max(100).default(2),
+    /** How long a request waits for a free connection before failing, instead of queueing forever. */
+    DB_POOL_ACQUIRE_TIMEOUT_MS: z.coerce.number().int().min(100).default(10_000),
+    /** A statement running longer than this is cancelled by Postgres. */
+    DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).default(15_000),
+    /** A transaction idle (holding a connection and its locks) longer than this is terminated. */
+    DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: z.coerce.number().int().min(100).default(15_000),
 
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900),
