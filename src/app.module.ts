@@ -4,9 +4,12 @@ import { APP_GUARD } from '@nestjs/core';
 import { AuthenticationModule } from '@nestjs/authentication';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import type { Redis } from 'ioredis';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { REDIS_CLIENT } from './redis/constants/redis.constants.js';
 import { RedisModule } from './redis/redis.module.js';
+import { RedisThrottlerStorage } from './redis/services/redis-throttler-storage.js';
 import { PermissionsModule } from './common/permissions/permissions.module.js';
 import { validateEnv, type Env } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -40,8 +43,10 @@ function bodyEmail(req: Record<string, any>): string | null {
     AuthorizationModule.forRoot(),
     PermissionsModule,
     ThrottlerModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => ({
+      inject: [ConfigService, REDIS_CLIENT],
+      useFactory: (config: ConfigService<Env, true>, redis: Redis) => ({
+        // Counters live in Redis so every instance shares them and a restart does not reset them.
+        storage: new RedisThrottlerStorage(redis),
         skipIf: () => !config.get('RATE_LIMIT_ENABLED', { infer: true }),
         throttlers: [
           // Per client IP.
