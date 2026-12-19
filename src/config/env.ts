@@ -24,6 +24,9 @@ export const envSchema = z
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
     BCRYPT_COST: z.coerce.number().int().min(4).max(15).default(12),
     RATE_LIMIT_ENABLED: boolString('true'),
+    /** Background housekeeping (purging unverified accounts). Off in tests. */
+    CLEANUP_ENABLED: boolString('true'),
+    UNVERIFIED_ACCOUNT_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
 
     REDIS_URL: z.string().url(),
 

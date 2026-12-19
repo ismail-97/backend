@@ -58,6 +58,7 @@ export function useTestEnv(overrides: Record<string, string> = {}): void {
     REDIS_URL: testRedisUrl(),
     BCRYPT_COST: '4', // fast hashing in tests
     RATE_LIMIT_ENABLED: 'false',
+    CLEANUP_ENABLED: 'false',
     LOOPS_API_KEY: '',
     ...overrides,
   });

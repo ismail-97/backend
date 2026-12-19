@@ -343,7 +343,7 @@ export class AuthService {
         { passwordHash, passwordChangedAt: now, emailVerifiedAt: found.emailVerifiedAt ?? now },
         { transaction: tx },
       );
-      await this.tokens.invalidateAuthTokens(userId, 'reset_password', tx);
+      await this.tokens.invalidateAuthTokens(userId, ['reset_password', 'verify_email'], tx);
       await this.tokens.revokeAllForUser(userId, tx); // every device must sign in again
       return found;
     });

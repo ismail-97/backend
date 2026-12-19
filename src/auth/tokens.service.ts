@@ -189,12 +189,12 @@ export class TokensService {
   // ------------------------------------------ email verification / password reset
   async invalidateAuthTokens(
     userId: string,
-    type: AuthToken['type'],
+    types: AuthToken['type'] | AuthToken['type'][],
     transaction: Transaction,
   ): Promise<void> {
     await this.authTokens.update(
       { usedAt: new Date() },
-      { where: { userId, type, usedAt: null }, transaction },
+      { where: { userId, type: types, usedAt: null }, transaction },
     );
   }
 

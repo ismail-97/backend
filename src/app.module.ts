@@ -11,6 +11,7 @@ import { PermissionsModule } from './common/permissions/permissions.module.js';
 import { validateEnv, type Env } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health/health.controller.js';
+import { MaintenanceModule } from './maintenance/maintenance.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { AirlinesModule } from './airlines/airlines.module.js';
@@ -61,6 +62,7 @@ function bodyEmail(req: Record<string, any>): string | null {
     RedisModule,
     AuditModule,
     MailModule,
+    MaintenanceModule,
     AuthModule,
     TeamModule,
     AirlinesModule,

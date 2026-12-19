@@ -46,6 +46,7 @@ interface TokenRow {
   accepted_at: Date | null;
   revoked_at: Date | null;
   account_exists: boolean;
+  account_verified: boolean;
 }
 
 const statusOf = (
@@ -260,30 +261,28 @@ export class InvitationsService {
       role: row.role,
       companyName: row.tenant_name,
       inviterName: row.inviter_name,
-      accountExists: row.account_exists,
+      // An unverified account was never proven to belong to anyone: the invitee registers over it.
+      accountExists: row.account_verified,
     };
   }
 
-  /** New person: creates the account (the link already proves their email) and joins the company. */
+  /**
+   * New person: creates the account (the link already proves their email) and joins the company.
+   * If someone signed up with this address earlier but never verified it, that account is deleted first
+   * (the link proves the address, the sign-up never did), so whoever created it loses access.
+   */
   async register(dto: RegisterInvitationDto, meta: ClientMeta): Promise<AuthResult> {
     const row = await this.pending(dto.token);
-    if (row.account_exists) throw new ApiError(HttpStatus.CONFLICT, 'ACCOUNT_EXISTS');
+    if (row.account_verified) throw new ApiError(HttpStatus.CONFLICT, 'ACCOUNT_EXISTS');
 
     const passwordHash = await this.passwords.hash(dto.password);
     let userId = '';
+    let replaced = false;
     try {
       await this.db.run({ tenantId: row.tenant_id }, async (tx) => {
-        const user = await this.users.create(
-          {
-            email: row.email,
-            passwordHash,
-            fullName: dto.fullName,
-            locale: dto.locale,
-            emailVerifiedAt: new Date(),
-          },
-          { transaction: tx },
-        );
+        const user = await this.claimAccount(row.email, passwordHash, dto, tx);
         userId = user.id;
+        replaced = row.account_exists;
         await this.join(row, user.id, tx);
       });
     } catch (err) {
@@ -297,6 +296,7 @@ export class InvitationsService {
       actorUserId: userId,
       targetType: 'invitation',
       targetId: row.id,
+      metadata: replaced ? { replacedUnverifiedAccount: true } : undefined,
       meta,
     });
     return this.auth.startSessionForUser(userId, row.tenant_id, meta);
@@ -332,6 +332,31 @@ export class InvitationsService {
   }
 
   // ----------------------------------------------------------------------------- helpers
+  /** Creates the invitee's account, first deleting any never-verified account (and its empty company) on that address. */
+  private async claimAccount(
+    email: string,
+    passwordHash: string,
+    dto: RegisterInvitationDto,
+    tx: Transaction,
+  ): Promise<User> {
+    await this.sequelize.query('SELECT * FROM purge_unverified_accounts(now(), :email)', {
+      replacements: { email },
+      transaction: tx,
+      type: QueryTypes.SELECT,
+    });
+    return this.users.create(
+      {
+        email,
+        passwordHash,
+        fullName: dto.fullName,
+        locale: dto.locale,
+        emailVerifiedAt: new Date(),
+        passwordChangedAt: new Date(),
+      },
+      { transaction: tx },
+    );
+  }
+
   /** Marks the invitation used and creates the membership; the conditional update makes a double accept fail. */
   private async join(row: TokenRow, userId: string, tx: Transaction): Promise<void> {
     const [claimed] = await this.invitations.update(
