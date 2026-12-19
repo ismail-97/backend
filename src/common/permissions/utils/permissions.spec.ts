@@ -4,18 +4,28 @@ import { AccessPolicy } from '../policies/access.policy.js';
 import { omitMoney, omitMoneyFromList } from './omit-money.js';
 import { roleAllows } from './role-allows.js';
 
+const rolesWith = (ability: Parameters<typeof roleAllows>[1]) =>
+  MEMBERSHIP_ROLES.filter((r) => roleAllows(r, ability));
+
 describe('roleAllows', () => {
-  it('lets only owner and admin see money', () => {
-    const allowed = MEMBERSHIP_ROLES.filter((r) => roleAllows(r, 'viewMoney'));
-    expect(allowed).toEqual(['owner', 'admin']);
+  it('lets only owner and admin see money, manage the team and settings, and edit master data', () => {
+    for (const a of ['viewMoney', 'manageTeam', 'manageSettings', 'manageMasterData'] as const) {
+      expect(rolesWith(a)).toEqual(['owner', 'admin']);
+    }
   });
-  it('keeps team management to owner and admin', () => {
-    expect(roleAllows('dispatcher', 'manageTeam')).toBe(false);
-    expect(roleAllows('admin', 'manageTeam')).toBe(true);
+  it('gives the editor shipments, flights, master data to read and shipment prices', () => {
+    for (const a of ['operate', 'readMasterData'] as const) {
+      expect(rolesWith(a)).toEqual(['owner', 'admin', 'editor']);
+    }
   });
-  it('does not let viewers or couriers write operations', () => {
-    expect(roleAllows('viewer', 'writeOperations')).toBe(false);
-    expect(roleAllows('courier', 'writeOperations')).toBe(false);
+  it('shows shipment prices to staff and to customers for their own shipments', () => {
+    expect(rolesWith('viewShipmentPrice')).toEqual(['owner', 'admin', 'editor', 'customer']);
+  });
+  it('keeps the customer to the portal only', () => {
+    expect(MEMBERSHIP_ROLES.filter((r) => roleAllows(r, 'usePortal'))).toEqual(['customer']);
+    for (const a of ['operate', 'readMasterData', 'viewMoney', 'manageTeam'] as const) {
+      expect(roleAllows('customer', a)).toBe(false);
+    }
   });
 });
 
@@ -25,11 +35,11 @@ describe('omitMoney', () => {
     expect(omitMoney(row, 'owner', ['price', 'total'])).toEqual(row);
   });
   it('strips money fields for other roles without mutating the input', () => {
-    expect(omitMoney(row, 'dispatcher', ['price', 'total'])).toEqual({ id: 1, name: 'Amira' });
+    expect(omitMoney(row, 'editor', ['price', 'total'])).toEqual({ id: 1, name: 'Amira' });
     expect(row.price).toBe(140);
   });
   it('works on lists', () => {
-    expect(omitMoneyFromList([row, row], 'warehouse', ['total'])).toEqual([
+    expect(omitMoneyFromList([row, row], 'customer', ['total'])).toEqual([
       { id: 1, name: 'Amira', price: 140 },
       { id: 1, name: 'Amira', price: 140 },
     ]);
@@ -41,10 +51,13 @@ describe('AccessPolicy', () => {
   const as = (role: string) => ({ role }) as never;
   it('denies guests', () => {
     expect(policy.viewMoney(null)).toBe(false);
+    expect(policy.usePortal(null)).toBe(false);
   });
   it('follows the role table', () => {
     expect(policy.viewMoney(as('admin'))).toBe(true);
-    expect(policy.viewMoney(as('courier'))).toBe(false);
-    expect(policy.writeOperations(as('warehouse'))).toBe(true);
+    expect(policy.viewMoney(as('editor'))).toBe(false);
+    expect(policy.operate(as('editor'))).toBe(true);
+    expect(policy.operate(as('customer'))).toBe(false);
+    expect(policy.usePortal(as('customer'))).toBe(true);
   });
 });

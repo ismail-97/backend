@@ -92,13 +92,13 @@ describe('team and settings (e2e)', () => {
       await http()
         .post('/team/invitations')
         .set(as(a.token))
-        .send({ email, role: 'dispatcher' })
+        .send({ email, role: 'editor' })
         .expect(201);
       expect(mail.last('invite', email)).toMatchObject({ locale: 'en' });
       const token = tokenFrom(mail.last('invite', email)?.url);
 
       const preview = await http().get(`/invitations/preview?token=${token}`).expect(200);
-      expect(preview.body).toMatchObject({ email, role: 'dispatcher', accountExists: false });
+      expect(preview.body).toMatchObject({ email, role: 'editor', accountExists: false });
 
       const res = await http()
         .post('/invitations/register')
@@ -106,7 +106,7 @@ describe('team and settings (e2e)', () => {
         .expect(200);
       expect(res.body).toMatchObject({
         status: 'authenticated',
-        role: 'dispatcher',
+        role: 'editor',
         tenant: { id: a.tenantId },
       });
       expect(refreshCookie(res)).toBeTruthy();
@@ -119,7 +119,7 @@ describe('team and settings (e2e)', () => {
       await http()
         .post('/team/invitations')
         .set(as(a.token))
-        .send({ email, role: 'viewer' })
+        .send({ email, role: 'editor' })
         .expect(201);
       const token = tokenFrom(mail.last('invite', email)?.url);
       await http()
@@ -147,7 +147,7 @@ describe('team and settings (e2e)', () => {
       await http()
         .post('/team/invitations')
         .set(as(a.token))
-        .send({ email: b.email, role: 'viewer' })
+        .send({ email: b.email, role: 'editor' })
         .expect(201);
       const token = tokenFrom(mail.last('invite', b.email)?.url);
 
@@ -178,13 +178,13 @@ describe('team and settings (e2e)', () => {
       await http()
         .post('/team/invitations')
         .set(as(a.token))
-        .send({ email, role: 'courier' })
+        .send({ email, role: 'editor' })
         .expect(201);
       const first = tokenFrom(mail.last('invite', email)?.url);
       await http()
         .post('/team/invitations')
         .set(as(a.token))
-        .send({ email, role: 'courier' })
+        .send({ email, role: 'editor' })
         .expect(201);
       const second = tokenFrom(mail.last('invite', email)?.url);
       await http().get(`/invitations/preview?token=${first}`).expect(400);
@@ -217,7 +217,7 @@ describe('team and settings (e2e)', () => {
       const res = await http()
         .post('/team/invitations')
         .set(as(a.token))
-        .send({ email: a.email, role: 'viewer' })
+        .send({ email: a.email, role: 'editor' })
         .expect(409);
       expect(res.body.code).toBe('ALREADY_MEMBER');
     });
@@ -228,7 +228,7 @@ describe('team and settings (e2e)', () => {
       await http()
         .post('/team/invitations')
         .set(as(a.token))
-        .send({ email, role: 'viewer' })
+        .send({ email, role: 'editor' })
         .expect(201);
       await owner.query(
         `UPDATE invitations SET expires_at = now() - interval '1 minute' WHERE email = :email`,
@@ -249,9 +249,9 @@ describe('team and settings (e2e)', () => {
     it('lists only this company, paginated, searchable and filterable', async () => {
       const a = await company();
       const b = await company();
-      await join(a.token, 'dispatcher');
-      await join(a.token, 'courier');
-      await join(b.token, 'viewer');
+      await join(a.token, 'editor');
+      await join(a.token, 'admin');
+      await join(b.token, 'editor');
 
       const all = await http().get('/team/members').set(as(a.token)).expect(200);
       expect(all.body.meta).toMatchObject({ total: 3, page: 1, hasMore: false });
@@ -268,9 +268,9 @@ describe('team and settings (e2e)', () => {
         .expect(200);
       expect(page2.body.items).toHaveLength(1);
 
-      const byRole = await http().get('/team/members?role=courier').set(as(a.token)).expect(200);
-      expect(byRole.body.items.map((m: { role: string }) => m.role)).toEqual(['courier']);
-      const search = await http().get('/team/members?q=DISPATCHER').set(as(a.token)).expect(200);
+      const byRole = await http().get('/team/members?role=admin').set(as(a.token)).expect(200);
+      expect(byRole.body.items.map((m: { role: string }) => m.role)).toEqual(['admin']);
+      const search = await http().get('/team/members?q=EDITOR').set(as(a.token)).expect(200);
       expect(search.body.items).toHaveLength(1);
 
       const emails = all.body.items.map((m: { email: string }) => m.email);
@@ -283,22 +283,31 @@ describe('team and settings (e2e)', () => {
       await http().get('/team/members?limit=500').set(as(a.token)).expect(400);
     });
 
+    it('does not let a team invitation grant the customer role', async () => {
+      const a = await company();
+      await http()
+        .post('/team/invitations')
+        .set(as(a.token))
+        .send({ email: 'c@test.invalid', role: 'customer' })
+        .expect(400);
+    });
+
     it('is closed to roles that cannot manage the team', async () => {
       const a = await company();
-      const dispatcher = await join(a.token, 'dispatcher');
+      const dispatcher = await join(a.token, 'editor');
       await http().get('/team/members').set(as(dispatcher.token)).expect(403);
       await http().get('/team/invitations').set(as(dispatcher.token)).expect(403);
       await http()
         .post('/team/invitations')
         .set(as(dispatcher.token))
-        .send({ email: 'x@test.invalid', role: 'viewer' })
+        .send({ email: 'x@test.invalid', role: 'editor' })
         .expect(403);
       await http().get('/team/members').expect(401);
     });
 
     it('follows the role hierarchy', async () => {
       const a = await company();
-      const dispatcher = await join(a.token, 'dispatcher');
+      const dispatcher = await join(a.token, 'editor');
       const dId = await memberIdOf(a.token, dispatcher.email);
 
       // Owner promotes to admin; the admin can then manage staff but not admins or the owner.
@@ -310,7 +319,7 @@ describe('team and settings (e2e)', () => {
       expect(promoted.body.role).toBe('admin');
       const second = await join(a.token, 'admin');
       const secondId = await memberIdOf(a.token, second.email);
-      const staff = await join(a.token, 'warehouse');
+      const staff = await join(a.token, 'editor');
       const staffId = await memberIdOf(a.token, staff.email);
 
       const ownerId = await memberIdOf(a.token, a.email);
@@ -320,7 +329,7 @@ describe('team and settings (e2e)', () => {
           await http()
             .patch(`/team/members/${ownerId}`)
             .set(as(adminToken))
-            .send({ role: 'viewer' })
+            .send({ role: 'editor' })
             .expect(403)
         ).body.code,
       ).toBe('CANNOT_MODIFY_MEMBER');
@@ -329,7 +338,7 @@ describe('team and settings (e2e)', () => {
           await http()
             .patch(`/team/members/${secondId}`)
             .set(as(adminToken))
-            .send({ role: 'viewer' })
+            .send({ role: 'editor' })
             .expect(403)
         ).body.code,
       ).toBe('CANNOT_MODIFY_MEMBER');
@@ -345,7 +354,7 @@ describe('team and settings (e2e)', () => {
       await http()
         .patch(`/team/members/${staffId}`)
         .set(as(adminToken))
-        .send({ role: 'courier' })
+        .send({ role: 'editor' })
         .expect(200);
       expect(
         (
@@ -377,7 +386,7 @@ describe('team and settings (e2e)', () => {
 
     it('cuts off a suspended member at once and lets them back when reactivated', async () => {
       const a = await company();
-      const dispatcher = await join(a.token, 'dispatcher');
+      const dispatcher = await join(a.token, 'editor');
       const id = await memberIdOf(a.token, dispatcher.email);
       await http().get('/auth/me').set(as(dispatcher.token)).expect(200);
 
@@ -407,7 +416,7 @@ describe('team and settings (e2e)', () => {
 
     it('removes a member and ends their access', async () => {
       const a = await company();
-      const courier = await join(a.token, 'courier');
+      const courier = await join(a.token, 'editor');
       const id = await memberIdOf(a.token, courier.email);
       await http().delete(`/team/members/${id}`).set(as(a.token)).expect(204);
       await http().get('/auth/me').set(as(courier.token)).expect(401);
@@ -419,7 +428,7 @@ describe('team and settings (e2e)', () => {
     it("cannot touch another company's members", async () => {
       const a = await company();
       const b = await company();
-      const viewer = await join(b.token, 'viewer');
+      const viewer = await join(b.token, 'editor');
       const foreignId = await memberIdOf(b.token, viewer.email);
       await http()
         .patch(`/team/members/${foreignId}`)
@@ -431,12 +440,12 @@ describe('team and settings (e2e)', () => {
 
     it('writes role and status changes to the audit log', async () => {
       const a = await company();
-      const staff = await join(a.token, 'warehouse');
+      const staff = await join(a.token, 'editor');
       const id = await memberIdOf(a.token, staff.email);
       await http()
         .patch(`/team/members/${id}`)
         .set(as(a.token))
-        .send({ role: 'courier' })
+        .send({ role: 'admin' })
         .expect(200);
       await http()
         .patch(`/team/members/${id}`)
@@ -465,7 +474,7 @@ describe('team and settings (e2e)', () => {
   describe('settings', () => {
     it('lets any member read, and owner/admin change, the company settings', async () => {
       const a = await company('Nile Bridge');
-      const dispatcher = await join(a.token, 'dispatcher');
+      const dispatcher = await join(a.token, 'editor');
 
       const read = await http().get('/settings').set(as(dispatcher.token)).expect(200);
       expect(read.body).toMatchObject({ name: 'Nile Bridge', baseCurrency: 'EGP' });

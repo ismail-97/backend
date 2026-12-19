@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import { email, newPassword } from '../../auth/auth.schemas.js';
 import { listQuerySchema } from '../../common/pagination/index.js';
-import { MEMBERSHIP_ROLES } from '../../database/models/roles.js';
+import { INVITABLE_ROLES, MEMBERSHIP_ROLES } from '../../database/models/roles.js';
 
-const INVITABLE_ROLES = ['admin', 'dispatcher', 'warehouse', 'courier', 'viewer'] as const;
 const token = z.string().min(20).max(200);
 
 export const idParamSchema = z.uuid();

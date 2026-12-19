@@ -3,12 +3,19 @@
 A tenant books flight tickets for travelers between any two countries and ships customers' goods (clothes, shoes, food, cosmetics, paper) in the baggage allowance. Cargo only, not generic.
 
 ## Entities (all tenant-scoped with RLS)
-- Reference: `countries` (global), `categories`, `airlines`, `baggage_types` (big, medium, cabin, backpack).
-- People: `customers` (optional own price list), `travelers` (not app users).
+- Reference: `countries` (global, seeded), `categories`, `airlines`, `baggage_types` (editable; seeded per tenant with big, medium, cabin, backpack).
+- People: `customers` (optional own price list) with `customer_phones` and `customer_addresses`; `travelers` (not app users) with `traveler_phones`.
 - Travel: `flights`, `tickets` (one-way = 1 leg, round-trip = 2), `ticket_legs`, `ticket_leg_baggage`.
 - Shipments: `shipments` (one customer, exactly one ticket leg, never split), `shipment_items`, `shipment_status_history`.
 - Money: `price_lists` / `price_list_versions` / `price_list_items`, `invoices`, `invoice_lines`, `payments`, `costs`, `exchange_rates`.
 - Collaboration: `attachments`, `shipment_messages`, `shipment_read_state`.
+
+## Roles
+Four roles per company: **owner**, **admin**, **editor**, **customer**. Abilities live in `src/common/permissions/types/ability.types.ts`.
+- **Owner and admin**: the whole system (team, settings, master data, shipments, flights, pricing, payments, costs, profit). Only an owner creates admins; nobody modifies an owner; an admin cannot modify another admin.
+- **Editor** (staff): read and write **shipments and flights**; **read-only** customers, travelers and reference data (needed to fill in forms). Sees the price and payment status on a shipment, but never costs, profit, price lists or payment management. No team or settings.
+- **Customer** (portal): linked to exactly one customer record. Sees only **their own shipments**, **upcoming flights**, and **previous flights that carry their shipments**. Sees the price and payment status of their own shipments, but no master data, costs, profit, price lists or other customers. Every customer query is filtered by the linked customer id in the service, not only in the UI.
+- **Granting**: team invitations grant admin or editor only. The customer role is granted by inviting from a customer record (phase 2), which sets the link. A customer login cannot have its role switched; it can be suspended or removed.
 
 ## Rules
 - **Allowance** is in pieces per leg and bag type: `pieces_total`, `pieces_mine`, `max_weight_kg`, `empty_weight_kg` (empty weight entered per leg). Leg capacity kg = sum(`pieces_mine` x (max - empty)). Overbooking warns, never blocks.
@@ -19,6 +26,17 @@ A tenant books flight tickets for travelers between any two countries and ships 
 - **Profit** per ticket = shipment revenue on its legs - own share of ticket cost - linked costs. Visible to owner/admin only.
 - **Chat** is internal only. Realtime via Socket.IO (WebSocket): token in the `auth` payload, rooms `tenant:{id}` and `shipment:{id}`, typing indicators (ephemeral), read receipts via `shipment_read_state`. Writes go through REST; events are emitted after commit.
 - **Files**: S3-compatible API (MinIO in dev, S3 or R2 in prod), private bucket, presigned URLs, keys prefixed with `tenant_id`.
+
+## Master data (phase 2)
+- **Archive, never delete**: every master record has `archived_at`. Lists hide archived rows unless asked; references from old shipments, tickets and prices keep working. Archived records cannot be picked in new forms. Archiving can be undone.
+- **Countries**: global table (no `tenant_id`), seeded by a migration with ISO 3166-1 alpha-2 code, names in en/ar/tr and a default currency. Read-only for tenants.
+- **Baggage types**: fully editable per tenant (name, optional default max and empty weight). New tenants are seeded with big, medium, cabin and backpack. Names are unique among active rows.
+- **Categories and airlines**: per tenant, name unique among active rows. Airlines may carry an IATA code.
+- **Customers**: name, optional notes and optional price list (set in phase 5). Many phones and many addresses, exactly one default of each once any exist. Phone: number, label, optional WhatsApp flag. Address: label, country, city, line, notes.
+- **Travelers**: name, passport or ID note (optional), notes. Many phones, exactly one default once any exist. Travelers are not app users and have no login.
+- **Defaults**: a partial unique index allows one `is_default` row per parent. The first phone or address becomes the default; setting another default clears the old one in the same transaction; archiving or removing the default promotes the oldest remaining one.
+- **Access**: see Roles (editors read, owner and admin write). Lists are paginated, searchable and sorted by a whitelist, with indexes on `(tenant_id, name)` and `(tenant_id, archived_at)`. Every change is audit-logged.
+- **Frontend**: a page per entity on `DataTable` with create and edit dialogs and an archived filter. Customer and traveler forms edit their phones and addresses inline with a default marker. en, ar and tr.
 
 ## Build order
 1. Invitations, tenant settings. 2. Master data. 3. Flights, tickets, legs, capacity. 4. Shipments. 5. Exchange rates, pricing, invoices, payments. 6. Attachments, messages, realtime. 7. Costs and profit reports. Frontend follows each backend slice.

@@ -7,7 +7,7 @@ export function canManageMember(actor: MembershipRole, target: MembershipRole): 
   return actor === 'admin' && target !== 'admin';
 }
 
-/** Only an owner may create admins; an admin may grant every other role. */
+/** Only an owner may create admins; an admin may grant editor. */
 export function canGrant(actor: MembershipRole, role: InvitableRole): boolean {
   if (actor === 'owner') return true;
   return actor === 'admin' && role !== 'admin';

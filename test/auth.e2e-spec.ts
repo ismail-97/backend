@@ -310,7 +310,7 @@ describe('auth (e2e)', () => {
       const a = await registered();
       const b = await registered();
       await owner.query(
-        `INSERT INTO memberships (user_id, tenant_id, role) SELECT u.id, :tenantB, 'dispatcher' FROM users u WHERE u.email = :email`,
+        `INSERT INTO memberships (user_id, tenant_id, role) SELECT u.id, :tenantB, 'editor' FROM users u WHERE u.email = :email`,
         { replacements: { email: a.email, tenantB: b.tenantId } },
       );
       return { email: a.email, tenantA: a.tenantId, tenantB: b.tenantId };
@@ -341,7 +341,7 @@ describe('auth (e2e)', () => {
         .expect(200);
       expect(chosen.body).toMatchObject({
         status: 'authenticated',
-        role: 'dispatcher',
+        role: 'editor',
         tenant: { id: tenantB },
       });
       expect(refreshCookie(chosen)).toBeDefined();
@@ -375,7 +375,7 @@ describe('auth (e2e)', () => {
         .set('Authorization', `Bearer ${inA.body.accessToken}`)
         .send({ tenantId: tenantB })
         .expect(200);
-      expect(switched.body).toMatchObject({ tenant: { id: tenantB }, role: 'dispatcher' });
+      expect(switched.body).toMatchObject({ tenant: { id: tenantB }, role: 'editor' });
       await http().post('/auth/refresh').set('Cookie', refreshCookie(inA)!).expect(401);
     });
 

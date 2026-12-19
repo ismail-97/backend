@@ -57,7 +57,7 @@ describe('tenant isolation (Postgres RLS)', () => {
       INSERT INTO memberships (user_id, tenant_id, role) VALUES
         ('${ids.userA}', '${ids.tenantA}', 'owner'),
         ('${ids.userB}', '${ids.tenantB}', 'owner'),
-        ('${ids.userA}', '${ids.tenantB}', 'viewer'); -- user A belongs to both tenants
+        ('${ids.userA}', '${ids.tenantB}', 'editor'); -- user A belongs to both tenants
     `);
   });
 

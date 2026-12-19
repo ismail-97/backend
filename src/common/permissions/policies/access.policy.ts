@@ -1,20 +1,35 @@
 import { Policy } from '@nestjs/authorization';
 import type { Principal } from '../../../auth/auth.types.js';
+import type { Ability } from '../types/ability.types.js';
 import { roleAllows } from '../utils/role-allows.js';
+
+const can = (user: Principal | null, ability: Ability) => !!user && roleAllows(user.role, ability);
 
 /** Role-based route checks: `@Can(AccessPolicy, 'manageTeam')`. Routes that declare nothing are denied. */
 @Policy()
 export class AccessPolicy {
   viewMoney(user: Principal | null) {
-    return !!user && roleAllows(user.role, 'viewMoney');
+    return can(user, 'viewMoney');
+  }
+  viewShipmentPrice(user: Principal | null) {
+    return can(user, 'viewShipmentPrice');
   }
   manageTeam(user: Principal | null) {
-    return !!user && roleAllows(user.role, 'manageTeam');
+    return can(user, 'manageTeam');
   }
   manageSettings(user: Principal | null) {
-    return !!user && roleAllows(user.role, 'manageSettings');
+    return can(user, 'manageSettings');
   }
-  writeOperations(user: Principal | null) {
-    return !!user && roleAllows(user.role, 'writeOperations');
+  manageMasterData(user: Principal | null) {
+    return can(user, 'manageMasterData');
+  }
+  readMasterData(user: Principal | null) {
+    return can(user, 'readMasterData');
+  }
+  operate(user: Principal | null) {
+    return can(user, 'operate');
+  }
+  usePortal(user: Principal | null) {
+    return can(user, 'usePortal');
   }
 }

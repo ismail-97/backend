@@ -69,6 +69,9 @@ export class MembersService {
       { tenantId: actor.tenantId, userId: actor.userId },
       async (tx) => {
         const member = await this.mustManage(actor, id, tx);
+        // A customer login is tied to its customer record, so its role is not switchable here.
+        if (dto.role && member.role === 'customer')
+          throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_MODIFY_MEMBER');
         if (dto.role && !canGrant(actor.role, dto.role))
           throw new ApiError(HttpStatus.FORBIDDEN, 'CANNOT_GRANT_ROLE');
         const before = { role: member.role, status: member.status };

@@ -1,11 +1,5 @@
-export const MEMBERSHIP_ROLES = [
-  'owner',
-  'admin',
-  'dispatcher',
-  'warehouse',
-  'courier',
-  'viewer',
-] as const;
+export const MEMBERSHIP_ROLES = ['owner', 'admin', 'editor', 'customer'] as const;
 export type MembershipRole = (typeof MEMBERSHIP_ROLES)[number];
-/** Roles that can be granted through an invitation (never `owner`). */
-export type InvitableRole = Exclude<MembershipRole, 'owner'>;
+/** Staff roles that a team invitation can grant. `customer` is only granted from a customer record. */
+export const INVITABLE_ROLES = ['admin', 'editor'] as const;
+export type InvitableRole = (typeof INVITABLE_ROLES)[number];
