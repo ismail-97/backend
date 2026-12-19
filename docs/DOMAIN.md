@@ -25,7 +25,7 @@ Four roles per company: **owner**, **admin**, **editor**, **customer**. Abilitie
 - **Currency**: tenant `base_currency` (default EGP, changeable). Rates are entered by the user only. A conversion always needs an explicit user-confirmed rate; the API rejects a conversion with no rate. Money rows store original amount and currency, the confirmed rate, base currency and base amount.
 - **Profit** per ticket = shipment revenue on its legs - own share of ticket cost - linked costs. Visible to owner/admin only.
 - **Chat** is internal only. Realtime via Socket.IO (WebSocket): token in the `auth` payload, rooms `tenant:{id}` and `shipment:{id}`, typing indicators (ephemeral), read receipts via `shipment_read_state`. Writes go through REST; events are emitted after commit.
-- **Files**: S3-compatible API (MinIO in dev, S3 or R2 in prod), private bucket, presigned URLs, keys prefixed with `tenant_id`.
+- **Files**: S3-compatible API (RustFS in dev, S3 or R2 in prod), private bucket, presigned URLs, keys prefixed with `tenant_id`.
 
 ## Master data (phase 2)
 - **Archive, never delete**: every master record has `archived_at`. Lists hide archived rows unless asked; references from old shipments, tickets and prices keep working. Archived records cannot be picked in new forms. Archiving can be undone.
@@ -72,3 +72,12 @@ Four roles per company: **owner**, **admin**, **editor**, **customer**. Abilitie
 - **Status**: `payment_status` is derived from live payments.
 - **Access**: owner and admin manage lists and payments. Editors and the customer see a shipment's lines, total, paid and balance.
 - **Deferred**: converting ticket costs to the base currency moves to phase 7, where profit needs it.
+
+## Attachments, chat and live updates (phase 6)
+- **Attachments**: JPG, PNG, WebP or PDF up to 10 MB, 50 per record, on a shipment, ticket, traveler or payment. Archived, never deleted. A file is listed only after storage confirms its size.
+- **Who**: shipment and ticket files are for owner, admin and editor (a booking PDF may show the fare); traveler files (passports) and payment slips are owner and admin only.
+- **Customer**: sees only shipment files marked shared, hidden by default.
+- **Chat**: staff only, per shipment, messages are never edited or deleted. Unread counts and "seen by" come from `shipment_read_state`.
+- **Live**: new messages, typing, read receipts and shipment changes. Events go through Redis pub/sub so several instances work. A socket lasts as long as its access token and drops when its session is revoked. Customers get none.
+- **Production**: set the `S3_*` variables, allow the frontend origin to `PUT` in the bucket's CORS rules, and set the frontend's `NEXT_PUBLIC_SOCKET_URL` to the backend's public URL.
+- **Not yet**: clean-up of uploads that were started and never finished.

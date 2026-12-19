@@ -1,3 +1,6 @@
+import { Attachment } from './attachment.model.js';
+import { ShipmentMessage } from './shipment-message.model.js';
+import { ShipmentReadState } from './shipment-read-state.model.js';
 import { PriceList } from './price-list.model.js';
 import { PriceListVersion } from './price-list-version.model.js';
 import { PriceListItem } from './price-list-item.model.js';
@@ -30,9 +33,13 @@ import { Tenant } from './tenant.model.js';
 import { User } from './user.model.js';
 
 export * from './money.js';
+export { ATTACHMENT_TARGETS, type AttachmentTarget } from './attachment.model.js';
 export * from './roles.js';
 export * from './shipment-status.js';
 export {
+  Attachment,
+  ShipmentMessage,
+  ShipmentReadState,
   PriceList,
   PriceListVersion,
   PriceListItem,
@@ -67,6 +74,9 @@ export {
 
 /** Single registry: DatabaseModule registers these, feature modules use forFeature() with a subset. */
 export const MODELS = [
+  Attachment,
+  ShipmentMessage,
+  ShipmentReadState,
   PriceList,
   PriceListVersion,
   PriceListItem,

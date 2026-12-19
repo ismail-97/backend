@@ -17,6 +17,11 @@ import { HealthController } from './health/health.controller.js';
 import { MaintenanceModule } from './maintenance/maintenance.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { SettingsModule } from './settings/settings.module.js';
+import { AttachmentsModule } from './attachments/attachments.module.js';
+import { ChatModule } from './chat/chat.module.js';
+import { RealtimeBusModule } from './realtime/realtime-bus.module.js';
+import { RealtimeModule } from './realtime/realtime.module.js';
+import { StorageModule } from './storage/storage.module.js';
 import { AirlinesModule } from './airlines/airlines.module.js';
 import { BaggageTypesModule } from './baggage-types/baggage-types.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
@@ -71,6 +76,8 @@ function bodyEmail(req: Record<string, any>): string | null {
     }),
     DatabaseModule,
     RedisModule,
+    RealtimeBusModule,
+    StorageModule,
     AuditModule,
     MailModule,
     MaintenanceModule,
@@ -89,6 +96,9 @@ function bodyEmail(req: Record<string, any>): string | null {
     PaymentsModule,
     PortalModule,
     SettingsModule,
+    AttachmentsModule,
+    ChatModule,
+    RealtimeModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

@@ -1,0 +1,63 @@
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationShutdown,
+  type OnModuleInit,
+} from '@nestjs/common';
+import type { Redis } from 'ioredis';
+import { Subject } from 'rxjs';
+import { REDIS_CLIENT } from '../redis/constants/redis.constants.js';
+import type { RealtimeMessage } from './realtime.types.js';
+
+const CHANNEL = 'shiply:realtime';
+
+/**
+ * Carries events and revocations between instances over Redis pub/sub. Publishing never fails a
+ * request: a lost event only means someone's screen refreshes later.
+ */
+@Injectable()
+export class RealtimeBus implements OnModuleInit, OnApplicationShutdown {
+  private readonly logger = new Logger(RealtimeBus.name);
+  private readonly incoming = new Subject<RealtimeMessage>();
+  /** A subscribed connection can run no other command, so it needs its own. */
+  private subscriber?: Redis;
+  readonly messages = this.incoming.asObservable();
+
+  constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
+
+  async onModuleInit(): Promise<void> {
+    this.subscriber = this.redis.duplicate({
+      maxRetriesPerRequest: null,
+      commandTimeout: undefined,
+    });
+    this.subscriber.on('error', (err) => this.logger.warn(`realtime subscriber: ${err.message}`));
+    this.subscriber.on('message', (_channel, raw) => {
+      this.incoming.next(JSON.parse(raw) as RealtimeMessage);
+    });
+    await this.subscriber
+      .subscribe(CHANNEL)
+      .catch((err: Error) => this.logger.warn(`realtime subscribe failed: ${err.message}`));
+  }
+
+  onApplicationShutdown(): void {
+    this.subscriber?.disconnect();
+  }
+
+  /** Everyone signed in to the company, or only those viewing one shipment. */
+  emit(tenantId: string, name: string, data: unknown, shipmentId?: string): Promise<void> {
+    return this.publish({ kind: 'event', tenantId, shipmentId, name, data });
+  }
+
+  revoke(who: { sessionId?: string; userId?: string; tenantId?: string }): Promise<void> {
+    return this.publish({ kind: 'revoke', ...who });
+  }
+
+  private async publish(message: RealtimeMessage): Promise<void> {
+    try {
+      await this.redis.publish(CHANNEL, JSON.stringify(message));
+    } catch (err) {
+      this.logger.warn(`realtime publish failed: ${(err as Error).message}`);
+    }
+  }
+}

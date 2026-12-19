@@ -23,6 +23,7 @@ import {
   type PaymentStatus,
 } from '../../database/models/index.js';
 import { TenantDb } from '../../database/tenant-db.service.js';
+import { RealtimeBus } from '../../realtime/realtime-bus.service.js';
 import type { CreatePaymentDto, ListPaymentsQuery } from '../schemas/payments.schemas.js';
 import type { PaymentView } from '../types/payments.types.js';
 
@@ -36,6 +37,7 @@ export class PaymentsService {
     private readonly audit: AuditService,
     private readonly quotes: QuoteService,
     private readonly sequelize: Sequelize,
+    private readonly bus: RealtimeBus,
     @InjectModel(Payment) private readonly payments: typeof Payment,
     @InjectModel(Invoice) private readonly invoices: typeof Invoice,
     @InjectModel(InvoiceLine) private readonly invoiceLines: typeof InvoiceLine,
@@ -110,6 +112,7 @@ export class PaymentsService {
       currency: dto.currency,
       rates: dto.rates,
     });
+    await this.bus.emit(actor.tenantId, 'shipment:changed', { shipmentId });
     return view;
   }
 
@@ -133,6 +136,7 @@ export class PaymentsService {
       return (await this.toViews([found], tx))[0];
     });
     await this.record(actor, 'payment.voided', id, meta, { reason });
+    await this.bus.emit(actor.tenantId, 'shipment:changed', { shipmentId: view.shipment.id });
     return view;
   }
 

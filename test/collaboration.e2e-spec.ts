@@ -1,0 +1,315 @@
+import { randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { Sequelize } from 'sequelize-typescript';
+import { io, type Socket } from 'socket.io-client';
+import request from 'supertest';
+import { FakeMail, closeAll, resetDatabase, tokenFrom, useTestEnv } from './helpers.js';
+
+useTestEnv();
+
+const PASSWORD = 'correct horse battery';
+const uniq = () => randomUUID().slice(0, 8);
+
+/** Stands in for the bucket: `put` is what a browser does with an upload URL. */
+class FakeStorage {
+  readonly objects = new Map<string, number>();
+  lastKey = '';
+  async uploadUrl(key: string) {
+    this.lastKey = key;
+    return `https://storage.test/put/${key}`;
+  }
+  async downloadUrl(key: string) {
+    return `https://storage.test/get/${key}`;
+  }
+  async sizeOf(key: string) {
+    return this.objects.get(key) ?? null;
+  }
+  put(size: number) {
+    this.objects.set(this.lastKey, size);
+  }
+}
+
+describe('attachments, chat and realtime (e2e)', () => {
+  let app: INestApplication;
+  let owner: Sequelize;
+  let mail: FakeMail;
+  let url: string;
+  const storage = new FakeStorage();
+  const sockets: Socket[] = [];
+  const http = () => request(app.getHttpServer());
+  const as = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+  beforeAll(async () => {
+    owner = await resetDatabase();
+    const { AppModule } = await import('../src/app.module.js');
+    const { configureApp } = await import('../src/app.setup.js');
+    const { MailService } = await import('../src/mail/mail.service.js');
+    const { StorageService } = await import('../src/storage/storage.service.js');
+    mail = new FakeMail();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(MailService)
+      .useValue(mail)
+      .overrideProvider(StorageService)
+      .useValue(storage)
+      .compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.listen(0, '127.0.0.1');
+    url = await app.getUrl();
+  });
+
+  afterAll(async () => {
+    sockets.forEach((s) => s.close());
+    await closeAll(app, owner);
+  });
+
+  const post = async (token: string, path: string, body: object = {}, status = 201) =>
+    (await http().post(path).set(as(token)).send(body).expect(status)).body;
+  const patch = async (token: string, path: string, body: object, status = 200) =>
+    (await http().patch(path).set(as(token)).send(body).expect(status)).body;
+  const get = async (token: string, path: string, status = 200) =>
+    (await http().get(path).set(as(token)).expect(status)).body;
+
+  async function register(invite: string | undefined) {
+    const res = await http()
+      .post('/invitations/register')
+      .send({ token: tokenFrom(invite), fullName: 'Invited', password: PASSWORD })
+      .expect(200);
+    return res.body.accessToken as string;
+  }
+
+  async function company() {
+    const email = `owner-${uniq()}@test.invalid`;
+    await http()
+      .post('/auth/signup')
+      .send({ fullName: 'Owner', email, password: PASSWORD, companyName: `Co ${uniq()}` })
+      .expect(201);
+    await http()
+      .post('/auth/verify-email')
+      .send({ token: tokenFrom(mail.last('verify', email)?.url) })
+      .expect(204);
+    const login = await http().post('/auth/login').send({ email, password: PASSWORD }).expect(200);
+    const token = login.body.accessToken as string;
+
+    const airline = await post(token, '/airlines', { name: 'Turkish' });
+    const traveler = await post(token, '/travelers', { name: `Ahmed ${uniq()}` });
+    const flight = await post(token, '/flights', {
+      airlineId: airline.id,
+      flightNumber: 'TK690',
+      originCountry: 'TR',
+      originCity: 'Istanbul',
+      destinationCountry: 'EG',
+      destinationCity: 'Cairo',
+      departsAt: '2030-03-10T14:30',
+      arrivesAt: '2030-03-10T15:45',
+    });
+    const ticket = await post(token, '/tickets', {
+      travelerId: traveler.id,
+      legs: [{ flightId: flight.id }],
+    });
+    const customer = await post(token, '/customers', { name: `Mona ${uniq()}` });
+    const shipment = await post(token, '/shipments', {
+      customerId: customer.id,
+      ticketLegId: ticket.legs[0].id,
+    });
+    return { token, traveler, ticket, customer, shipment };
+  }
+
+  type Company = Awaited<ReturnType<typeof company>>;
+
+  async function editorOf(c: Company) {
+    const email = `editor-${uniq()}@test.invalid`;
+    await post(c.token, '/team/invitations', { email, role: 'editor' });
+    return register(mail.last('invite', email)?.url);
+  }
+
+  async function customerOf(c: Company) {
+    const email = `customer-${uniq()}@test.invalid`;
+    await post(c.token, `/customers/${c.customer.id}/portal-invite`, { email });
+    return register(mail.last('invite', email)?.url);
+  }
+
+  const file = (targetType: string, targetId: string, over: object = {}) => ({
+    targetType,
+    targetId,
+    fileName: 'photo.jpg',
+    contentType: 'image/jpeg',
+    size: 1234,
+    ...over,
+  });
+
+  async function upload(token: string, targetType: string, targetId: string) {
+    const { id } = await post(token, '/attachments', file(targetType, targetId));
+    storage.put(1234);
+    await post(token, `/attachments/${id}/complete`, {}, 200);
+    return id as string;
+  }
+
+  function connect(token: string | undefined): Promise<Socket> {
+    const socket = io(url, { auth: { token }, transports: ['websocket'], reconnection: false });
+    sockets.push(socket);
+    return new Promise((resolve, reject) => {
+      socket.once('connect', () => resolve(socket));
+      socket.once('connect_error', reject);
+    });
+  }
+
+  const next = <T>(socket: Socket, event: string) =>
+    new Promise<T>((resolve) => socket.once(event, resolve));
+
+  describe('attachments', () => {
+    it('lists a file only once storage has it', async () => {
+      const c = await company();
+      const list = `/attachments?targetType=shipment&targetId=${c.shipment.id}`;
+      const { id, uploadUrl } = await post(
+        c.token,
+        '/attachments',
+        file('shipment', c.shipment.id),
+      );
+      expect(uploadUrl).toContain('/shipment/');
+
+      const early = await post(c.token, `/attachments/${id}/complete`, {}, 409);
+      expect(early.code).toBe('UPLOAD_INCOMPLETE');
+      expect((await get(c.token, list)).items).toEqual([]);
+
+      storage.put(1234);
+      await post(c.token, `/attachments/${id}/complete`, {}, 200);
+      const [item] = (await get(c.token, list)).items;
+      expect(item).toMatchObject({ id, fileName: 'photo.jpg', shared: false, createdBy: 'Owner' });
+      expect(item.previewUrl).toContain('/get/');
+      expect((await get(c.token, `/attachments/${id}/url`)).url).toContain('/get/');
+
+      await post(c.token, `/attachments/${id}/archive`, {}, 200);
+      expect((await get(c.token, list)).items).toEqual([]);
+    });
+
+    it('rejects other types, oversized files and unknown records', async () => {
+      const c = await company();
+      const id = c.shipment.id as string;
+      const html = file('shipment', id, { contentType: 'text/html' });
+      await post(c.token, '/attachments', html, 400);
+      await post(c.token, '/attachments', file('shipment', id, { size: 11 * 1024 * 1024 }), 400);
+      await post(c.token, '/attachments', file('ticket', randomUUID()), 404);
+    });
+
+    it('keeps passport scans from editors and everything from other companies', async () => {
+      const c = await company();
+      const editor = await editorOf(c);
+      const passport = await upload(c.token, 'traveler', c.traveler.id);
+      await get(editor, `/attachments/${passport}/url`, 404);
+      await get(editor, `/attachments?targetType=traveler&targetId=${c.traveler.id}`, 404);
+      await upload(editor, 'ticket', c.ticket.id);
+
+      const other = await company();
+      await get(other.token, `/attachments/${passport}/url`, 404);
+      await post(other.token, '/attachments', file('shipment', c.shipment.id), 404);
+    });
+
+    it('shows a customer only the files shared with them', async () => {
+      const c = await company();
+      const hidden = await upload(c.token, 'shipment', c.shipment.id);
+      const shown = await upload(c.token, 'shipment', c.shipment.id);
+      await patch(c.token, `/attachments/${shown}`, { shared: true });
+      const passport = await upload(c.token, 'traveler', c.traveler.id);
+      const refused = await patch(c.token, `/attachments/${passport}`, { shared: true }, 409);
+      expect(refused.code).toBe('FILE_NOT_SHAREABLE');
+
+      const portal = await customerOf(c);
+      const base = `/portal/shipments/${c.shipment.id}/files`;
+      const { items } = await get(portal, base);
+      expect(items.map((i: { id: string }) => i.id)).toEqual([shown]);
+      await get(portal, `${base}/${shown}/url`);
+      await get(portal, `${base}/${hidden}/url`, 404);
+      await get(portal, `/attachments/${shown}/url`, 403);
+
+      const other = await company();
+      await get(await customerOf(other), base, 404);
+    });
+  });
+
+  describe('chat', () => {
+    it('counts unread messages per person and records reads', async () => {
+      const c = await company();
+      const editor = await editorOf(c);
+      const path = `/shipments/${c.shipment.id}/messages`;
+      const unread = `/unread-messages?ids=${c.shipment.id}`;
+
+      await post(c.token, path, { body: 'Weighed it' });
+      await post(c.token, path, { body: 'Ready' });
+      expect(await get(editor, unread)).toEqual({ [c.shipment.id]: 2 });
+      expect(await get(c.token, unread)).toEqual({});
+
+      await post(editor, `${path}/read`, {}, 204);
+      expect(await get(editor, unread)).toEqual({});
+
+      const page = await get(editor, path);
+      expect(page.items.map((m: { body: string }) => m.body)).toEqual(['Ready', 'Weighed it']);
+      expect(page.reads).toHaveLength(2);
+    });
+
+    it('is closed to customers and other companies', async () => {
+      const c = await company();
+      const path = `/shipments/${c.shipment.id}/messages`;
+      await get(await customerOf(c), path, 403);
+      const other = await company();
+      await get(other.token, path, 404);
+      await post(other.token, path, { body: 'hi' }, 404);
+    });
+  });
+
+  describe('realtime', () => {
+    it('refuses sockets without a staff token', async () => {
+      const c = await company();
+      await expect(connect(undefined)).rejects.toThrow('UNAUTHORIZED');
+      await expect(connect('nonsense')).rejects.toThrow('UNAUTHORIZED');
+      await expect(connect(await customerOf(c))).rejects.toThrow('UNAUTHORIZED');
+    });
+
+    it('delivers messages, changes and typing within one company only', async () => {
+      const c = await company();
+      const other = await company();
+      const editor = await editorOf(c);
+      const [mine, theirs] = await Promise.all([connect(editor), connect(other.token)]);
+      const leaked: unknown[] = [];
+      theirs.onAny((...args) => leaked.push(args));
+
+      const message = next<{ body: string }>(mine, 'message:new');
+      await post(c.token, `/shipments/${c.shipment.id}/messages`, { body: 'Hello' });
+      expect((await message).body).toBe('Hello');
+
+      const changed = next(mine, 'shipment:changed');
+      await patch(c.token, `/shipments/${c.shipment.id}/status`, { status: 'prepared' });
+      expect(await changed).toEqual({ shipmentId: c.shipment.id });
+
+      const writer = await connect(c.token);
+      const ref = { shipmentId: c.shipment.id };
+      mine.emit('shipment:join', ref);
+      theirs.emit('shipment:join', ref);
+      writer.emit('shipment:join', ref);
+      const typing = next<{ name: string }>(mine, 'typing');
+      writer.emit('shipment:typing', ref);
+      expect((await typing).name).toBe('Owner');
+      expect(leaked).toEqual([]);
+    });
+
+    it('drops the socket when its session is logged out', async () => {
+      const c = await company();
+      const email = `editor-${uniq()}@test.invalid`;
+      await post(c.token, '/team/invitations', { email, role: 'editor' });
+      const registered = await http()
+        .post('/invitations/register')
+        .send({
+          token: tokenFrom(mail.last('invite', email)?.url),
+          fullName: 'Editor',
+          password: PASSWORD,
+        })
+        .expect(200);
+      const socket = await connect(registered.body.accessToken);
+
+      const dropped = next<string>(socket, 'disconnect');
+      await http().post('/auth/logout').set('Cookie', registered.headers['set-cookie']).expect(204);
+      expect(await dropped).toBe('io server disconnect');
+    });
+  });
+});

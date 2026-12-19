@@ -65,7 +65,12 @@ export type ErrorCode =
   | 'RATE_REQUIRED'
   | 'OVERPAYMENT'
   | 'PAYMENT_NOT_FOUND'
-  | 'PAYMENT_ALREADY_VOIDED';
+  | 'PAYMENT_ALREADY_VOIDED'
+  | 'ATTACHMENT_NOT_FOUND'
+  | 'TOO_MANY_FILES'
+  /** The file in storage is missing or not the size that was announced. */
+  | 'UPLOAD_INCOMPLETE'
+  | 'FILE_NOT_SHAREABLE';
 
 export class ApiError extends HttpException {
   constructor(

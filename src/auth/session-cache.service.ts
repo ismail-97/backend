@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { REDIS_CLIENT } from '../redis/constants/redis.constants.js';
+import { RealtimeBus } from '../realtime/realtime-bus.service.js';
 import type { Principal } from './auth.types.js';
 
 /** Upper bound on how long a missed invalidation can keep serving a stale principal. */
@@ -24,7 +25,10 @@ const tenantIndex = (tenantId: string) => `session-index:tenant:${tenantId}`;
 export class SessionCache {
   private readonly logger = new Logger(SessionCache.name);
 
-  constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly bus: RealtimeBus,
+  ) {}
 
   async get(sessionId: string): Promise<Principal | null> {
     try {
@@ -53,18 +57,21 @@ export class SessionCache {
   }
 
   /** One session (logout, refresh-token reuse, switching company). */
-  evictSession(sessionId: string): Promise<void> {
-    return this.evictFrom(() => Promise.resolve([sessionId]));
+  async evictSession(sessionId: string): Promise<void> {
+    await this.evictFrom(() => Promise.resolve([sessionId]));
+    await this.bus.revoke({ sessionId });
   }
 
   /** Every session of a user, in every company (logout everywhere, password reset). */
-  evictUser(userId: string): Promise<void> {
-    return this.evictFrom(() => this.redis.smembers(userIndex(userId)));
+  async evictUser(userId: string): Promise<void> {
+    await this.evictFrom(() => this.redis.smembers(userIndex(userId)));
+    await this.bus.revoke({ userId });
   }
 
   /** A user's sessions in one company (suspension, removal, role change). */
-  evictUserTenant(userId: string, tenantId: string): Promise<void> {
-    return this.evictFrom(() => this.redis.sinter(userIndex(userId), tenantIndex(tenantId)));
+  async evictUserTenant(userId: string, tenantId: string): Promise<void> {
+    await this.evictFrom(() => this.redis.sinter(userIndex(userId), tenantIndex(tenantId)));
+    await this.bus.revoke({ userId, tenantId });
   }
 
   /** Everyone in a company (renamed company: the name is part of the principal). */

@@ -41,6 +41,13 @@ export const envSchema = z
 
     FRONTEND_URL: z.string().url(),
 
+    /** Left unset in development, where the local storage service and its keys are assumed. */
+    S3_ENDPOINT: z.string().url().optional(),
+    S3_REGION: z.string().default('us-east-1'),
+    S3_BUCKET: z.string().optional(),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+
     LOOPS_API_KEY: z.string().optional(),
     LOOPS_TEMPLATE_VERIFY_EMAIL: z.string().optional(),
     LOOPS_TEMPLATE_RESET_PASSWORD: z.string().optional(),
@@ -50,6 +57,9 @@ export const envSchema = z
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
     for (const key of [
+      'S3_BUCKET',
+      'S3_ACCESS_KEY_ID',
+      'S3_SECRET_ACCESS_KEY',
       'LOOPS_API_KEY',
       'LOOPS_TEMPLATE_VERIFY_EMAIL',
       'LOOPS_TEMPLATE_RESET_PASSWORD',

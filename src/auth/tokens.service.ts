@@ -20,6 +20,8 @@ export interface AccessClaims {
   tid: string;
   sid: string;
   typ: 'access';
+  /** Added by the JWT library, in seconds. */
+  exp?: number;
 }
 
 export type RotateResult =

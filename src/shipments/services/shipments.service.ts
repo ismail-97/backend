@@ -28,6 +28,7 @@ import {
   type ShipmentStatus,
 } from '../../database/models/index.js';
 import { TenantDb } from '../../database/tenant-db.service.js';
+import { RealtimeBus } from '../../realtime/realtime-bus.service.js';
 import type {
   CreateShipmentDto,
   ItemInput,
@@ -61,6 +62,7 @@ export class ShipmentsService extends ArchivableCrudService<
     private readonly legs: ShipmentLegsService,
     private readonly flightLimit: FlightLimitService,
     private readonly quotes: QuoteService,
+    private readonly bus: RealtimeBus,
     @InjectModel(Shipment) model: typeof Shipment,
     @InjectModel(ShipmentItem) private readonly items: typeof ShipmentItem,
     @InjectModel(ShipmentStatusHistory) private readonly history: typeof ShipmentStatusHistory,
@@ -80,6 +82,32 @@ export class ShipmentsService extends ArchivableCrudService<
       const [view] = await this.toViews([row], tx);
       return { ...view, history: await this.historyOf(id, tx) };
     });
+  }
+
+  override async create(
+    actor: Principal,
+    dto: CreateShipmentDto,
+    meta: ClientMeta,
+  ): Promise<ShipmentView> {
+    return this.announce(actor, await super.create(actor, dto, meta));
+  }
+
+  override async update(
+    actor: Principal,
+    id: string,
+    dto: UpdateShipmentDto,
+    meta: ClientMeta,
+  ): Promise<ShipmentView> {
+    return this.announce(actor, await super.update(actor, id, dto, meta));
+  }
+
+  override async setArchived(
+    actor: Principal,
+    id: string,
+    archived: boolean,
+    meta: ClientMeta,
+  ): Promise<ShipmentView> {
+    return this.announce(actor, await super.setArchived(actor, id, archived, meta));
   }
 
   async changeStatus(
@@ -107,6 +135,12 @@ export class ShipmentsService extends ArchivableCrudService<
         metadata: { from, to: status },
         meta,
       });
+    return from === status ? view : this.announce(actor, view);
+  }
+
+  /** Tells open screens to reload this shipment; the event carries nothing but its id. */
+  private async announce(actor: Principal, view: ShipmentView): Promise<ShipmentView> {
+    await this.bus.emit(actor.tenantId, 'shipment:changed', { shipmentId: view.id });
     return view;
   }
 

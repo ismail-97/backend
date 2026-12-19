@@ -34,12 +34,20 @@ export class JwtAuthProvider extends AuthenticationProvider<Principal> {
     const header = this.header(context, 'authorization');
     if (!header?.startsWith('Bearer ')) return null; // no credentials: the guard answers 401
 
-    const claims = await this.tokens.verifyAccess(header.slice(7));
-    if (!claims) throw new AuthenticationError('Invalid or expired token');
+    const found = await this.identify(header.slice(7));
+    if (!found) throw new AuthenticationError('Invalid or expired token');
+    return { user: found.principal };
+  }
+
+  /** Who an access token belongs to right now, or null. Sockets use this too. */
+  async identify(token: string): Promise<{ principal: Principal; expiresAt: number } | null> {
+    const claims = await this.tokens.verifyAccess(token);
+    if (!claims) return null;
+    const expiresAt = claims.exp! * 1000;
 
     const cached = await this.sessions.get(claims.sid);
     if (cached && cached.userId === claims.sub && cached.tenantId === claims.tid)
-      return { user: cached };
+      return { principal: cached, expiresAt };
 
     // The access token outlives logout, so it only counts while its session (refresh family) is live.
     const sessionLive = await this.refreshTokens.findOne({
@@ -52,7 +60,7 @@ export class JwtAuthProvider extends AuthenticationProvider<Principal> {
       },
       attributes: ['id'],
     });
-    if (!sessionLive) throw new AuthenticationError('Invalid or expired token');
+    if (!sessionLive) return null;
 
     const membership = await this.db.run({ tenantId: claims.tid, userId: claims.sub }, (tx) =>
       this.memberships.findOne({
@@ -61,8 +69,7 @@ export class JwtAuthProvider extends AuthenticationProvider<Principal> {
         transaction: tx,
       }),
     );
-    if (!membership || membership.user.status !== 'active')
-      throw new AuthenticationError('Invalid or expired token');
+    if (!membership || membership.user.status !== 'active') return null;
 
     const principal: Principal = {
       userId: membership.user.id,
@@ -76,7 +83,7 @@ export class JwtAuthProvider extends AuthenticationProvider<Principal> {
       sessionId: claims.sid,
     };
     await this.sessions.put(principal);
-    return { user: principal };
+    return { principal, expiresAt };
   }
 
   challenge() {

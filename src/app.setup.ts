@@ -2,6 +2,7 @@ import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/com
 import { ConfigService } from '@nestjs/config';
 import type { Express } from 'express';
 import cookieParser from 'cookie-parser';
+import { SocketAdapter } from './realtime/socket-adapter.js';
 import type { Env } from './config/env.js';
 
 /** Shared by main.ts and the e2e tests so both run the same HTTP pipeline. */
@@ -12,5 +13,6 @@ export function configureApp(app: INestApplication): void {
   }
   app.use(cookieParser());
   app.useGlobalPipes(new StandardSchemaValidationPipe());
+  app.useWebSocketAdapter(new SocketAdapter(app, config.get('FRONTEND_URL', { infer: true })));
   app.enableShutdownHooks();
 }
