@@ -8,7 +8,10 @@ const boolString = (fallback: 'true' | 'false') =>
 
 export const envSchema = z
   .object({
-    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    // No default: a deployment that forgets it would silently get insecure cookies and logged secrets.
+    NODE_ENV: z.enum(['development', 'test', 'production'], {
+      error: 'NODE_ENV must be set to development, test or production',
+    }),
     PORT: z.coerce.number().int().positive().default(3000),
     /** Set to true when running behind a reverse proxy / load balancer so req.ip is the client IP. */
     TRUST_PROXY: boolString('false'),
