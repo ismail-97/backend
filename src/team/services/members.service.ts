@@ -4,6 +4,7 @@ import { Op, type Transaction, type WhereOptions } from 'sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { AuditService } from '../../audit/audit.service.js';
 import type { Principal } from '../../auth/auth.types.js';
+import { SessionCache } from '../../auth/session-cache.service.js';
 import { TokensService } from '../../auth/tokens.service.js';
 import { ApiError } from '../../common/api-error.js';
 import type { ClientMeta } from '../../common/client-meta.js';
@@ -30,6 +31,7 @@ export class MembersService {
     private readonly db: TenantDb,
     private readonly audit: AuditService,
     private readonly tokens: TokensService,
+    private readonly sessions: SessionCache,
     @InjectModel(Membership) private readonly memberships: typeof Membership,
   ) {}
 
@@ -88,6 +90,7 @@ export class MembersService {
       await this.tokens.revokeForUserTenant(view.userId, actor.tenantId);
     }
     if (dto.role && dto.role !== before.role) {
+      await this.sessions.evictUserTenant(view.userId, actor.tenantId);
       await this.audit.record({
         action: 'member.role_changed',
         tenantId: actor.tenantId,

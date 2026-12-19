@@ -292,6 +292,49 @@ describe('auth (e2e)', () => {
       await http().post('/auth/refresh').set('Cookie', refreshCookie(b)!).expect(401);
     });
 
+    describe('access tokens end with their session', () => {
+      const me = (token: string) => http().get('/auth/me').set('Authorization', `Bearer ${token}`);
+
+      it('logout kills the access token at once, even after it was cached', async () => {
+        const { email } = await registered();
+        const res = await login(email).expect(200);
+        await me(res.body.accessToken).expect(200);
+        await me(res.body.accessToken).expect(200); // served from the cache
+        await http().post('/auth/logout').set('Cookie', refreshCookie(res)!).expect(204);
+        await me(res.body.accessToken).expect(401);
+      });
+
+      it('logout-all kills the access tokens of every device', async () => {
+        const { email } = await registered();
+        const a = await login(email).expect(200);
+        const b = await login(email).expect(200);
+        await me(a.body.accessToken).expect(200);
+        await me(b.body.accessToken).expect(200);
+        await http()
+          .post('/auth/logout-all')
+          .set('Authorization', `Bearer ${a.body.accessToken}`)
+          .expect(204);
+        await me(a.body.accessToken).expect(401);
+        await me(b.body.accessToken).expect(401);
+      });
+
+      it('a password reset kills the access tokens of every device', async () => {
+        const { email } = await registered();
+        const res = await login(email).expect(200);
+        await me(res.body.accessToken).expect(200);
+        await http().post('/auth/forgot-password').send({ email }).expect(202);
+        await vi.waitFor(() => expect(mail.last('reset', email)).toBeDefined());
+        await http()
+          .post('/auth/reset-password')
+          .send({
+            token: tokenFrom(mail.last('reset', email)?.url),
+            password: 'another long passphrase',
+          })
+          .expect(204);
+        await me(res.body.accessToken).expect(401);
+      });
+    });
+
     it('records login success and failure in the audit log', async () => {
       const { email } = await registered();
       await login(email, 'bad password here').expect(401);

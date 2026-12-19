@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { AuditService } from '../../audit/audit.service.js';
 import type { Principal } from '../../auth/auth.types.js';
+import { SessionCache } from '../../auth/session-cache.service.js';
 import { ApiError } from '../../common/api-error.js';
 import type { ClientMeta } from '../../common/client-meta.js';
 import { Tenant } from '../../database/models/index.js';
@@ -23,6 +24,7 @@ const toView = (t: Tenant): SettingsView => ({
 export class SettingsService {
   constructor(
     private readonly audit: AuditService,
+    private readonly sessions: SessionCache,
     @InjectModel(Tenant) private readonly tenants: typeof Tenant,
   ) {}
 
@@ -37,6 +39,7 @@ export class SettingsService {
       ...(dto.name && { name: dto.name }),
       ...(dto.baseCurrency && { baseCurrency: dto.baseCurrency }),
     });
+    if (dto.name) await this.sessions.evictTenant(actor.tenantId); // the name is part of the principal
     await this.audit.record({
       action: 'tenant.settings_updated',
       tenantId: actor.tenantId,

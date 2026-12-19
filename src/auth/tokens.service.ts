@@ -9,6 +9,7 @@ import type { ClientMeta } from '../common/client-meta.js';
 import { randomToken, sha256 } from '../common/crypto.util.js';
 import type { Env } from '../config/env.js';
 import { AuthToken, RefreshToken } from '../database/models/index.js';
+import { SessionCache } from './session-cache.service.js';
 
 /** A rotated refresh token presented again within this window is treated as a client race, not theft. */
 const REUSE_GRACE_MS = 10_000;
@@ -35,6 +36,7 @@ export class TokensService {
     config: ConfigService<Env, true>,
     private readonly jwt: JwtService,
     private readonly sequelize: Sequelize,
+    private readonly sessions: SessionCache,
     @InjectModel(RefreshToken) private readonly refreshTokens: typeof RefreshToken,
     @InjectModel(AuthToken) private readonly authTokens: typeof AuthToken,
   ) {
@@ -148,6 +150,7 @@ export class TokensService {
       { revokedAt: new Date() },
       { where: { familyId, revokedAt: null }, transaction },
     );
+    await this.afterCommit(transaction, () => this.sessions.evictSession(familyId));
   }
 
   async revokeByRaw(raw: string): Promise<{ userId: string; tenantId: string } | null> {
@@ -163,6 +166,7 @@ export class TokensService {
       { revokedAt: new Date() },
       { where: { userId, tenantId, revokedAt: null } },
     );
+    await this.sessions.evictUserTenant(userId, tenantId);
   }
 
   async revokeAllForUser(userId: string, transaction?: Transaction): Promise<void> {
@@ -170,6 +174,16 @@ export class TokensService {
       { revokedAt: new Date() },
       { where: { userId, revokedAt: null }, transaction },
     );
+    await this.afterCommit(transaction, () => this.sessions.evictUser(userId));
+  }
+
+  /** Evicting before the commit would let a concurrent request re-cache the still-valid session. */
+  private async afterCommit(
+    transaction: Transaction | undefined,
+    evict: () => Promise<void>,
+  ): Promise<void> {
+    if (transaction) transaction.afterCommit(evict);
+    else await evict();
   }
 
   // ------------------------------------------ email verification / password reset

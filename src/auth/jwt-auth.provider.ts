@@ -5,9 +5,11 @@ import {
   AuthenticationProvider,
   AuthenticationRegistry,
 } from '@nestjs/authentication';
-import { Membership, Tenant, User } from '../database/models/index.js';
+import { Op } from 'sequelize';
+import { Membership, RefreshToken, Tenant, User } from '../database/models/index.js';
 import { TenantDb } from '../database/tenant-db.service.js';
 import type { Principal } from './auth.types.js';
+import { SessionCache } from './session-cache.service.js';
 import { TokensService } from './tokens.service.js';
 
 /**
@@ -20,7 +22,9 @@ export class JwtAuthProvider extends AuthenticationProvider<Principal> {
     registry: AuthenticationRegistry,
     private readonly tokens: TokensService,
     private readonly db: TenantDb,
+    private readonly sessions: SessionCache,
     @InjectModel(Membership) private readonly memberships: typeof Membership,
+    @InjectModel(RefreshToken) private readonly refreshTokens: typeof RefreshToken,
   ) {
     super();
     registry.registerProvider(this);
@@ -33,6 +37,23 @@ export class JwtAuthProvider extends AuthenticationProvider<Principal> {
     const claims = await this.tokens.verifyAccess(header.slice(7));
     if (!claims) throw new AuthenticationError('Invalid or expired token');
 
+    const cached = await this.sessions.get(claims.sid);
+    if (cached && cached.userId === claims.sub && cached.tenantId === claims.tid)
+      return { user: cached };
+
+    // The access token outlives logout, so it only counts while its session (refresh family) is live.
+    const sessionLive = await this.refreshTokens.findOne({
+      where: {
+        familyId: claims.sid,
+        userId: claims.sub,
+        tenantId: claims.tid,
+        revokedAt: null,
+        expiresAt: { [Op.gt]: new Date() },
+      },
+      attributes: ['id'],
+    });
+    if (!sessionLive) throw new AuthenticationError('Invalid or expired token');
+
     const membership = await this.db.run({ tenantId: claims.tid, userId: claims.sub }, (tx) =>
       this.memberships.findOne({
         where: { userId: claims.sub, tenantId: claims.tid, status: 'active' },
@@ -43,19 +64,19 @@ export class JwtAuthProvider extends AuthenticationProvider<Principal> {
     if (!membership || membership.user.status !== 'active')
       throw new AuthenticationError('Invalid or expired token');
 
-    return {
-      user: {
-        userId: membership.user.id,
-        email: membership.user.email,
-        fullName: membership.user.fullName,
-        locale: membership.user.locale,
-        tenantId: membership.tenantId,
-        tenantName: membership.tenant.name,
-        role: membership.role,
-        customerId: membership.customerId,
-        sessionId: claims.sid,
-      },
+    const principal: Principal = {
+      userId: membership.user.id,
+      email: membership.user.email,
+      fullName: membership.user.fullName,
+      locale: membership.user.locale,
+      tenantId: membership.tenantId,
+      tenantName: membership.tenant.name,
+      role: membership.role,
+      customerId: membership.customerId,
+      sessionId: claims.sid,
     };
+    await this.sessions.put(principal);
+    return { user: principal };
   }
 
   challenge() {

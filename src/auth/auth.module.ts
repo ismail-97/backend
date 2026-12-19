@@ -7,6 +7,7 @@ import { AuthToken, Membership, RefreshToken, Tenant, User } from '../database/m
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { JwtAuthProvider } from './jwt-auth.provider.js';
+import { SessionCache } from './session-cache.service.js';
 import { PasswordService } from './password.service.js';
 import { TokensService } from './tokens.service.js';
 
@@ -23,7 +24,7 @@ import { TokensService } from './tokens.service.js';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, TokensService, PasswordService, JwtAuthProvider],
-  exports: [AuthService, TokensService, PasswordService],
+  providers: [AuthService, TokensService, PasswordService, JwtAuthProvider, SessionCache],
+  exports: [AuthService, TokensService, PasswordService, SessionCache],
 })
 export class AuthModule {}
